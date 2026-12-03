@@ -1,0 +1,63 @@
+{
+  "name": "@eyeoverthink/sva-gate",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Zero-dependency 3-layer verification SDK, CLI, and stdio MCP server for AI agents: SVA-ER/1 & IETF AER-1 receipts, OPEG/1 execution gates, StreamSealGuard split-token privacy membrane, SVA-JEV/1 calibrated epistemic judge, and zero-LLM skill crystallization.",
+  "license": "Apache-2.0",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    },
+    "./receipt": "./src/receipt.js",
+    "./judge": "./src/lib/judge-verify.js",
+    "./membrane": "./src/membrane.js",
+    "./skill": "./src/lib/binder-induction.js",
+    "./mcp": "./src/mcp-server.js"
+  },
+  "bin": {
+    "sva-gate": "./bin/sva-gate.js"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "ai-agents",
+    "sva-standard",
+    "sva-er-1",
+    "aer-1",
+    "opeg-1",
+    "sva-jev-1",
+    "ed25519",
+    "merkle",
+    "privacy-membrane",
+    "llm-judge",
+    "zero-dependency"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eyeoverthink/sva-gate.git"
+  },
+  "homepage": "https://eyeoverthink.github.io/sva-standard/",
+  "bugs": {
+    "url": "https://github.com/eyeoverthink/sva-gate/issues"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "mcp": "node ./bin/sva-gate.js mcp",
+    "self-test": "node ./bin/sva-gate.js self-test"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sva-gate"
+version = "1.0.0"
+description = "Zero-dependency Python 3.10+ stdlib SVA-JEV/1 calibrated epistemic judge and SVA-ER/1 verification primitives"
+readme = "../README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.10"
+authors = [{name = "Vaughn Scott", email = "eyeoverthink@users.noreply.github.com"}]
+keywords = ["ai-agents", "sva-standard", "sva-jev-1", "llm-judge", "verification", "zero-dependency"]
+
+[project.urls]
+Homepage = "https://eyeoverthink.github.io/sva-standard/"
+Repository = "https://github.com/eyeoverthink/sva-gate"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["sva_gate*"]
