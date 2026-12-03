@@ -18,7 +18,7 @@
     "./mcp": "./src/mcp-server.js"
   },
   "bin": {
-    "sva-gate": "./bin/sva-gate.js"
+    "sva-gate": "bin/sva-gate.js"
   },
   "files": [
     "bin/",
