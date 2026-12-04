@@ -1,6 +1,6 @@
 {
   "name": "@eyeoverthink/sva-gate",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "type": "module",
   "description": "Zero-dependency 3-layer verification SDK, CLI, and stdio MCP server for AI agents: SVA-ER/1 & IETF AER-1 receipts, OPEG/1 execution gates, StreamSealGuard split-token privacy membrane, SVA-JEV/1 calibrated epistemic judge, and zero-LLM skill crystallization.",
   "license": "Apache-2.0",
@@ -38,6 +38,7 @@
   "files": [
     "bin/",
     "src/",
+    "test/",
     "README.md",
     "LICENSE"
   ],
