@@ -18,18 +18,40 @@ const round = (x) => Math.round(x * 1e9) / 1e9;
 export function numberTokens(task) {
   const s = String(task), out = [];
   const STOPC = ['and', 'then', 'the', 'that', 'this', 'for', 'with', 'from', 'are', 'was', 'its', 'your'];
-  const re = /(\$\s?)?(?<![\w.])(-?\d+(?:\.\d+)?)(\s*%|\s?percent\b)?(?:\s?([a-z]+(?:\/[a-z]+)?))?/gi;
+  // 1.3.0: "$1,200" is one number (thousands separators), and EUR/GBP/JPY signs mark currency like "$".
+  const re = /([$\u20ac\u00a3\u00a5]\s?)?(?<![\w.])(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(\s*%|\s?percent\b)?(?:\s?([a-z]+(?:\/[a-z]+)?))?/gi;
   let m;
   while ((m = re.exec(s))) {
     const end = m.index + (m[1] || '').length + m[2].length + (m[3] || '').length;
     const rest = s.slice(end).split(/[,;:?!]|\.(?!\d)|\d/)[0].toLowerCase();
     const ctx = (rest.match(/[a-z]{3,}/g) || []).filter((w) => !STOPC.includes(w)).slice(0, 3);
-    out.push({ v: Number(m[2]), kind: m[1] ? 'currency' : m[3] ? 'percent' : 'plain', unit: !m[1] && !m[3] && m[4] ? m[4].toLowerCase() : null, ctx });
+    out.push({ v: Number(m[2].replace(/,/g, '')), kind: m[1] ? 'currency' : m[3] ? 'percent' : 'plain', unit: !m[1] && !m[3] && m[4] ? m[4].toLowerCase() : null, ctx });
   }
   return out;
 }
 
 export const shapeOf = (toks) => KINDS.map((k) => toks.filter((t) => t.kind === k).length).join(',');
+
+/**
+ * Words that change what the numbers mean without being numbers: quantities written as words ("Two $240 coats"),
+ * distributive words ("each", "per"), and negations ("is not 25% off"). 1.2.0 never gated words BEFORE a number, so
+ * "Two $240 coats are each 25% off..." routed and answered 162 (correct: 324). A task that uses a modifier no positive
+ * example used is refused. Self-contained so compileSpec can inline it.
+ */
+export function modifierWords(task) {
+  const MOD = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+    'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty', 'thirty', 'forty',
+    'fifty', 'sixty', 'seventy', 'eighty', 'ninety', 'hundred', 'thousand', 'million', 'dozen', 'dozens', 'half',
+    'halves', 'quarter', 'double', 'doubled', 'twice', 'triple', 'tripled', 'thrice', 'couple', 'several', 'both', 'each', 'every', 'per', 'apiece',
+    'not', 'no', 'never', 'none', 'nor', 'neither', 'without', 'except', 'instead', 'excluding'];
+  const words = String(task).toLowerCase().replace(/[\u2019']/g, "'").match(/[a-z]+(?:'[a-z]+)?/g) || [];
+  const out = new Set();
+  for (const w of words) {
+    if (MOD.includes(w)) out.add(w);
+    else if (/n't$/.test(w)) out.add("n't");
+  }
+  return [...out].sort();
+}
 
 /** Content words of the question sentence (the last sentence with a "?", else the last sentence). Self-contained. */
 export function questionWords(task) {
@@ -61,6 +83,7 @@ export function induce(pos, neg, skill) {
   if (shapes.length > 2) return { error: `examples have ${shapes.length} different number shapes` };
   const maxN = Math.max(...toks.map((t) => t.length));
   const params = {};
+  const alternatives = {};
   for (const key of keys) {
     const p = props[key] || {};
     const scales = declaresDecimal(p) ? [0.01, 1] : [1];
@@ -69,17 +92,29 @@ export function induce(pos, neg, skill) {
       if (p.type === 'array' || Array.isArray(pos[0].input[key])) cands.push({ kind, all: true, scale });
       else for (let k = 0; k < maxN; k++) cands.push({ kind, k, scale }, { kind, k: -(k + 1), scale });
     }
-    const hit = cands.find((s) => pos.every((e, i) => eq(pick(toks[i], s), e.input[key])));
-    if (!hit) return { error: `no single rule finds ${key} in every example` };
+    const fits = cands.filter((s) => pos.every((e, i) => eq(pick(toks[i], s), e.input[key])));
+    if (!fits.length) return { error: `no single rule finds ${key} in every example` };
     // Plain numbers carry their units: measured, positions alone could not tell "40 mph ... 60 mph" from
     // "120 miles in 2 hours", so the speed binder was (correctly) refused until units were learned.
-    if (hit.kind === 'plain' || hit.kind === 'any') {
+    for (const hit of fits) {
+      if (hit.all || (hit.kind !== 'plain' && hit.kind !== 'any')) continue;
       const units = toks.map((t) => { const l = t.filter((x) => hit.kind === 'any' || x.kind === hit.kind); return (hit.k >= 0 ? l[hit.k] : l[l.length + hit.k])?.unit; });
       if (units.every(Boolean)) hit.units = [...new Set(units)].sort();
     }
+    // 1.3.0 ambiguity check. 1.2.0 kept the first rule that fit, silently: with examples where d1 = d2, "first %"
+    // and "second %" both fit, and "40% off, then 10% off" was bound as {d1: 0.4, d2: 0.4}. A rule that picks a
+    // DIFFERENT number in some example (equal values by coincidence) is kept as an alternative; applySpec refuses a
+    // task on which the alternatives disagree. Rules that pick the same number in every example are the same rule.
+    const which = (t, s) => { const l = t.filter((x) => s.kind === 'any' || x.kind === s.kind); return s.all ? l : (s.k >= 0 ? l[s.k] : l[l.length + s.k]); };
+    const same = (a, b) => toks.every((t) => { const x = which(t, a), y = which(t, b); return Array.isArray(x) ? Array.isArray(y) && x.length === y.length && x.every((v, j) => v === y[j]) : x === y; });
+    const [hit, ...rest] = fits;
+    const alts = [];
+    for (const c of rest) if (!same(c, hit) && !alts.some((a) => same(a, c))) alts.push(c);
     params[key] = hit;
+    if (alts.length) alternatives[key] = alts;
   }
-  return { spec: { shapes, params, ...learnBlocks(pos, neg) } };
+  const modifiers = [...new Set(pos.flatMap((e) => modifierWords(e.task)))].sort();
+  return { spec: { shapes, params, alternatives, modifiers, ...learnBlocks(pos, neg) } };
 }
 
 /**
@@ -152,20 +187,45 @@ export function wordingOf(task, kinds) {
 export function novelWording(pos, task) {
   const { kinds } = learnBlocks(pos, []).contextBlock;
   const known = new Set(pos.flatMap((e) => wordingOf(e.task, kinds)));
-  return wordingOf(task, kinds).filter((w) => !known.has(w));
+  const knownMods = new Set(pos.flatMap((e) => modifierWords(e.task)));
+  return [
+    ...wordingOf(task, kinds).filter((w) => !known.has(w)),
+    ...modifierWords(task).filter((w) => !knownMods.has(w)).map((w) => `${w} (quantity or negation)`),
+  ];
 }
 
-/** Apply a spec to a task (the same logic the compiled binder runs). */
-export function applySpec(spec, task) {
+/**
+ * Apply a spec and say why when it refuses: `{ input, refused }`, where `refused` is null when the task binds, else one
+ * of 'shape', 'block-word', 'context-block', 'modifier', 'ambiguous', 'missing'. Same logic the compiled binder runs.
+ */
+export function explainApply(spec, task) {
+  const no = (refused, detail) => ({ input: null, refused, detail });
   const toks = numberTokens(task);
-  if (!spec.shapes.includes(shapeOf(toks))) return null;
+  if (!spec.shapes.includes(shapeOf(toks))) return no('shape', shapeOf(toks));
   const q = questionWords(task);
-  if (spec.blockWords.some((w) => q.includes(w))) return null;
+  const bw = spec.blockWords.filter((w) => q.includes(w));
+  if (bw.length) return no('block-word', bw);
   const cb = spec.contextBlock;
-  if (cb && toks.some((t) => cb.kinds.includes(t.kind) && t.ctx.some((w) => cb.words.includes(w)))) return null;
+  if (cb && toks.some((t) => cb.kinds.includes(t.kind) && t.ctx.some((w) => cb.words.includes(w)))) return no('context-block', cb.words);
+  // Specs induced before 1.3.0 carry no `modifiers`; they are treated as having seen none, which is the safe side.
+  const mods = modifierWords(task).filter((w) => !(spec.modifiers || []).includes(w));
+  if (mods.length) return no('modifier', mods);
   const out = {};
-  for (const [k, s] of Object.entries(spec.params)) { const v = pick(toks, s); if (v === undefined) return null; out[k] = v; }
-  return out;
+  for (const [k, s] of Object.entries(spec.params)) {
+    const v = pick(toks, s);
+    if (v === undefined) return no('missing', k);
+    for (const a of (spec.alternatives || {})[k] || []) {
+      const w = pick(toks, a);
+      if (w === undefined || JSON.stringify(w) !== JSON.stringify(v)) return no('ambiguous', k);
+    }
+    out[k] = v;
+  }
+  return { input: out, refused: null, detail: null };
+}
+
+/** Apply a spec to a task; null when it refuses (see explainApply for the reason). */
+export function applySpec(spec, task) {
+  return explainApply(spec, task).input;
 }
 
 /** Leave-one-out: every example must be predicted by the spec induced from all the others. */
@@ -178,7 +238,8 @@ export function leaveOneOut(pos, neg, skill) {
     // A miss only because the held-out example has a unit no other example has ("knots") is novelty, not contradiction.
     let novel = false;
     if (!ok && r.spec) {
-      const loose = { ...r.spec, params: Object.fromEntries(Object.entries(r.spec.params).map(([k, p]) => [k, { ...p, units: undefined }])) };
+      // A modifier word ("each") only the held-out example uses is novelty too.
+      const loose = { ...r.spec, modifiers: [...(r.spec.modifiers || []), ...modifierWords(e.task)], params: Object.fromEntries(Object.entries(r.spec.params).map(([k, p]) => [k, { ...p, units: undefined }])) };
       const g2 = applySpec(loose, e.task);
       novel = Boolean(g2) && Object.keys(e.input).every((k) => eq(g2[k], e.input[k]));
     }
@@ -196,7 +257,9 @@ export function compileSpec(spec) {
     `  ${numberTokens.toString()}`,
     `  ${questionWords.toString()}`,
     `  const shapeOf = ${shapeOf.toString()};`,
+    `  ${modifierWords.toString()}`,
     `  ${pick.toString()}`,
+    `  ${explainApply.toString()}`,
     `  ${applySpec.toString()}`,
     '  return applySpec(SPEC, task);',
     '}',

@@ -41,6 +41,8 @@ export {
   induce,
   leaveOneOut,
   applySpec,
+  explainApply,
+  modifierWords,
   novelWording,
 } from './lib/binder-induction.js';
 

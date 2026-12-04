@@ -26,7 +26,7 @@ Commands:
   sva-gate seal <text>                             Seal PII/secrets & scan for prompt injection
   sva-gate stream-demo                             Demonstrate StreamSealGuard cross-token sealing
   sva-gate mint <json-file | inline-json>          Mint SVA-ER/1 receipt + OPEG/1 S4_COMMIT envelope
-  sva-gate verify <receipt.json> [deliverable] --key <hex>   Verify SVA-ER/1 or IETF AER-1 v0.4 receipt offline
+  sva-gate verify <receipt.json> [deliverable] --key <hex>   Verify SVA-ER/1 or AER-1 v0.4 receipt offline
   sva-gate gate <opeg-envelope.json> --key <hex>             Evaluate OPEG/1 S4_COMMIT gate fail-closed
 
   --key <hex>        Ed25519 public key allowed to have signed (repeatable). Without it an intact
