@@ -20,7 +20,7 @@ test('package.json exports declare existing types and import targets for all sub
 
 test('src/index.d.ts declares SealSession.unseal (not restore) and matches runtime', () => {
   const dts = fs.readFileSync(path.join(ROOT, 'src', 'index.d.ts'), 'utf8');
-  assert.match(dts, /unseal\(text:\s*string,\s*opts\?:\s*\{\s*json\?:\s*boolean\s*\}\):\s*string;/);
+  assert.match(dts, /unseal\(text:\s*string,\s*opts\?:\s*\{\s*json\?:\s*boolean;\s*strict\?:\s*boolean\s*\}\):\s*string;/);
   assert.doesNotMatch(dts, /\brestore\s*\(/);
 
   const session = new SealSession();

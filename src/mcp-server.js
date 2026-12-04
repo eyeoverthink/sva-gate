@@ -2,20 +2,24 @@
 // Exposes 6 deterministic verification tools spanning all 3 SVA layers:
 //   1. sva_seal_text         (EMA/1 privacy membrane + StreamSealGuard + injection scan)
 //   2. sva_mint_receipt      (SVA-ER/1 Ed25519 + RFC 6962 Merkle receipt & OPEG/1 envelope)
-//   3. sva_verify_receipt    (SVA-ER/1 & IETF draft-zambo-aer1-26 AER-1 v0.4 verifier)
+//   3. sva_verify_receipt    (SVA-ER/1 & AER-1 v0.4 verifier; AER-1 = individual Internet-Draft draft-zambo-aer1-26)
 //   4. sva_opeg_check        (OPEG/1 S4_COMMIT fail-closed execution gate)
 //   5. sva_judge_audit       (SVA-JEV/1 calibrated epistemic judge & planted-fake gate)
 //   6. sva_crystallize_skill (VSC/1 zero-LLM binder induction + leave-one-out check)
 
 import readline from 'node:readline';
+import fs from 'node:fs';
 import { mintSvaEr1, verifyAnyReceipt, evaluateOpeg1 } from './receipt.js';
 import { detect, SealSession, StreamSealGuard, scanInjection } from './membrane.js';
 import { evaluateSvaJev1 } from './lib/judge-verify.js';
-import { induce, leaveOneOut, applySpec, novelWording } from './lib/binder-induction.js';
+import { induce, leaveOneOut, explainApply, novelWording } from './lib/binder-induction.js';
+
+// Read from package.json so serverInfo never drifts from the published version (it said 2.0.0 in 2.0.2).
+const PKG_VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 export const SERVER_INFO = {
   name: '@eyeoverthink/sva-gate',
-  version: '2.0.0',
+  version: PKG_VERSION,
 };
 
 export const MCP_TOOLS = [
@@ -48,7 +52,7 @@ export const MCP_TOOLS = [
   },
   {
     name: 'sva_verify_receipt',
-    description: 'Verify an SVA-ER/1 receipt (Ed25519 + RFC 6962 Merkle + deliverable digest + RFC 3339 clock) OR an IETF draft-zambo-aer1-26 AER-1 v0.4 receipt offline.',
+    description: 'Verify an SVA-ER/1 receipt (Ed25519 + RFC 6962 Merkle + deliverable digest + RFC 3339 clock) OR an AER-1 v0.4 receipt (individual Internet-Draft draft-zambo-aer1-26) offline. AER-1 receipts carry no issuer signature and are reported as integrity_only.',
     inputSchema: {
       type: 'object',
       required: ['receipt'],
@@ -174,12 +178,13 @@ function runTool(name, args = {}) {
       const loo = { passed: looPassed, total: looRows.length, ok: looRows.length > 0 && looPassed === looRows.length };
       const out = { induced: Boolean(spec), error: induced?.error ?? null, leaveOneOut: loo, spec };
       if (spec && typeof args.testTask === 'string') {
-        const bound = applySpec(spec, args.testTask);
+        const { input: bound, refused, detail } = explainApply(spec, args.testTask);
         const novel = novelWording(pos, args.testTask);
         out.testResult = {
           routed: Boolean(bound && novel.length === 0),
           novelWordingRejected: novel.length > 0 || !bound,
           novelWords: novel,
+          refused: refused ? { reason: refused, detail } : null,
           bound,
         };
       }

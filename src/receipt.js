@@ -1,4 +1,4 @@
-// Zero-dependency SVA-ER/1, IETF AER-1 v0.4, and OPEG/1 minting & verification engine (Node 22+ node:crypto).
+// Zero-dependency SVA-ER/1, AER-1 v0.4 (draft-zambo-aer1-26), and OPEG/1 minting & verification engine (Node 22+ node:crypto).
 // Follows specs/SVA-ER-1.md, specs/OPEG-1.md, and draft-zambo-aer1-26 (kit 1.6.1) strictly fail-closed.
 
 import crypto from 'node:crypto';

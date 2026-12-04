@@ -49,6 +49,9 @@ export function stripHidden(text) { return String(text ?? '').replace(HIDDEN, ''
 const SECRET_PATTERNS = [
   [/\bsk-[A-Za-z0-9_-]{20,}\b/g, '[REDACTED:api-key]'],
   [/\bgh[pousr]_[A-Za-z0-9]{30,}\b/g, '[REDACTED:github-token]'],
+  [/\bgithub_pat_[A-Za-z0-9_]{30,}\b/g, '[REDACTED:github-token]'],
+  [/\b(?:sk|rk)_live_[A-Za-z0-9]{16,}\b/g, '[REDACTED:api-key]'],
+  [/\bhf_[A-Za-z0-9]{30,}\b/g, '[REDACTED:api-key]'],
   [/\bAIza[0-9A-Za-z_-]{30,}\b/g, '[REDACTED:google-key]'],
   [/\bxox[abpr]-[A-Za-z0-9-]{10,}\b/g, '[REDACTED:slack-token]'],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[REDACTED:private-key]'],
@@ -76,12 +79,24 @@ export function wrapUntrusted(source, content, evidence = null) {
   return { text: `<untrusted source="${String(source).replace(/"/g, "'")}"${ev}>\n${clean}\n</untrusted>${warn}`, scan };
 }
 
+// Recursive deletes of a root, a home directory or a whole drive, and disk-wiping commands. A heuristic list, not a
+// shell parser: it catches the common spellings (flags in any order, PowerShell and cmd), not every possible one.
+const DESTRUCTIVE = [
+  /\brm\s+(?:-{1,2}[\w-]+\s+)*-(?:[a-zA-Z]*[rR][a-zA-Z]*|-recursive)\s+(?:-{1,2}[\w-]+\s+)*(?:\/|~\/?|\$HOME\/?|\/\*|\*)(?=\s|$|;|&|\|)/,
+  /\brm\b[^\n;&|]*--no-preserve-root/,
+  /\bRemove-Item\b(?=[^\n;]*-Recurse)[^\n;]*?(?:\s|['"])(?:[A-Za-z]:[\\/]?|[\\/]|~[\\/]?|\$HOME|\$env:USERPROFILE)(?:\*)?['"]?(?=\s|$|;)/i,
+  /\b(?:del|erase|rd|rmdir)\b(?=[^\n;&|]*\/s)[^\n;&|]*\s[A-Za-z]:[\\/]?\*?(?=\s|$|;|&|\|)/i,
+  /\bformat\s+[a-z]:/i,
+  /\bmkfs\b/i,
+  /\bdd\s+if=.*of=\/dev\//i,
+];
+
 /** Screen a mission goal from the operator. Only blocks clearly destructive intent; everything else passes with notes. */
 export function screenGoal(goal) {
   const s = String(goal ?? '');
   const notes = [];
   if (s.length > 20000) return { ok: false, reason: 'goal too long (20k char limit)' };
-  if (/\b(rm\s+-rf\s+\/|format\s+[a-z]:|mkfs|dd\s+if=.*of=\/dev\/)/i.test(s)) return { ok: false, reason: 'goal requests destructive system commands' };
+  if (DESTRUCTIVE.some((re) => re.test(s))) return { ok: false, reason: 'goal requests destructive system commands' };
   const scan = scanInjection(s);
   if (scan.flags.length) notes.push(`instruction-like patterns: ${scan.flags.join(', ')}`);
   return { ok: true, notes, scan };

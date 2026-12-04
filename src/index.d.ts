@@ -87,7 +87,8 @@ export class SealSession {
   placeholder(type: string, value: string): string;
   apply(text: string, findings: unknown[]): string;
   values(): Array<{ type: string; value: string }>;
-  unseal(text: string, opts?: { json?: boolean }): string;
+  /** Lenient by default (also restores [EMAIL_1], <EMAIL_1>, bare EMAIL_1); strict restores only exact ⟦TYPE_n⟧ tokens issued by this session. */
+  unseal(text: string, opts?: { json?: boolean; strict?: boolean }): string;
   audit(outbound: string): { clean: boolean; leaks: string[] };
 }
 export class MembraneLeak extends Error {
@@ -130,6 +131,11 @@ export function leaveOneOut(
 ): Array<{ ok: boolean; [k: string]: unknown }>;
 export function applySpec(spec: Record<string, unknown>, task: string): Record<string, unknown> | null;
 export function novelWording(pos: Array<{ task: string }>, task: string): string[];
+export function explainApply(
+  spec: Record<string, unknown>,
+  task: string,
+): { input: Record<string, unknown> | null; refused: null | 'shape' | 'block-word' | 'context-block' | 'modifier' | 'ambiguous' | 'missing'; detail: unknown };
+export function modifierWords(task: string): string[];
 
 export const MCP_TOOLS: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>;
 export function createMcpHandler(): (req: Record<string, unknown>) => Record<string, unknown> | null;

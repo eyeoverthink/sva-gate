@@ -16,11 +16,16 @@ function luhn(digits) {
 
 const DETECTORS = [
   ['SECRET', /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g],
-  ['SECRET', /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{20,}\b|\bgh[pousr]_[A-Za-z0-9]{30,}\b|\bAIza[0-9A-Za-z_-]{30,}\b|\bxox[abpr]-[A-Za-z0-9-]{10,}\b|\bAKIA[0-9A-Z]{16}\b/g],
+  ['SECRET', /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{20,}\b|\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b|\bgh[pousr]_[A-Za-z0-9]{30,}\b|\bgithub_pat_[A-Za-z0-9_]{30,}\b|\bhf_[A-Za-z0-9]{30,}\b|\bAIza[0-9A-Za-z_-]{30,}\b|\bxox[abpr]-[A-Za-z0-9-]{10,}\b|\bAKIA[0-9A-Z]{16}\b/g],
+  // Bearer credentials: only the token after the scheme is sealed. Bounded whitespace keeps it linear.
+  ['SECRET', /(?<=\bBearer[ \t]{1,4})[A-Za-z0-9._~+/=-]{16,}/g],
   ['SECRET', /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g],
-  ['SECRET', /(?<=\b(?:password|passwd|passcode|pin|secret|api[_-]?key|token)\s*(?:is|[:=])\s*["']?)[^\s"',;]{4,}/gi],
+  // Bounded look-behind whitespace ({0,8}) keeps this linear on long whitespace runs; the value may contain quotes
+  // (ab"cd1234) and ends before an optional closing quote.
+  ['SECRET', /(?<=\b(?:password|passwd|passcode|pin|secret|api[_-]?key|token)\s{0,8}(?:is|[:=])\s{0,8}["']?)(?!["'])[^\s,;]{4,}?(?=["']?(?:[\s,;]|$))/gi],
   ['URL', /\bhttps?:\/\/[^\s<>"')]+[?&](?:token|key|sig|signature|auth|access_token|password)=[^\s<>"')]+/gi],
-  ['EMAIL', /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g],
+  // RFC 5321 length limits (64 local, 253 domain) bound each attempt, so "a." x 50k is linear, not quadratic.
+  ['EMAIL', /\b[A-Za-z0-9_.%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}\b/g],
   ['IBAN', /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,4})?\b/g],
   ['CARD', /\b(?:\d[ -]?){12,18}\d\b/g],
   ['SSN', /\b\d{3}-\d{2}-\d{4}\b/g],
@@ -29,7 +34,7 @@ const DETECTORS = [
   ['PERSON', /\b(?:Dr|Mr|Mrs|Ms|Mx|Prof|Sr|Sra|Herr|Frau)\.?\s+[A-Z][a-z'’-]+(?:\s+[A-Z][a-z'’-]+){0,2}/g],
   ['ADDRESS', /\b\d{1,6}\s+(?:[A-Z][a-z]+\s+){1,4}(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Way|Court|Ct|Place|Pl|Terrace|Parkway|Pkwy|Highway|Hwy)\b\.?(?:,\s*[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)?/g],
   ['ID', /\b[A-Z]{2,5}-\d{5,}\b/g],
-  ['ID', /(?<=\b(?:account|acct|patient|customer|member|policy|case|invoice)\s*(?:no\.?|number|#|id)?\s*[:#]?\s*)\d{5,}\b/gi],
+  ['ID', /(?<=\b(?:account|acct|patient|customer|member|policy|case|invoice)\s{0,8}(?:no\.?|number|#|id)?\s{0,8}[:#]?\s{0,8})\d{5,}\b/gi],
 ];
 
 const VALIDATE = {
@@ -77,7 +82,9 @@ export class SealSession {
   constructor() { this.byValue = new Map(); this.byPlaceholder = new Map(); this.counts = {}; }
 
   placeholder(type, value) {
-    const key = value.toLowerCase();
+    // Only e-mail addresses are case-insensitive. Secrets, IDs and names that differ in case are different
+    // values and must get different placeholders (sk-ABCD... and sk-abcd... used to share one).
+    const key = type === 'EMAIL' ? `${type}:${value.toLowerCase()}` : `${type}:${value}`;
     if (this.byValue.has(key)) return this.byValue.get(key);
     this.counts[type] = (this.counts[type] || 0) + 1;
     const ph = `${OPEN}${type}_${this.counts[type]}${CLOSE}`;
@@ -95,15 +102,34 @@ export class SealSession {
   get size() { return this.byPlaceholder.size; }
   values() { return [...this.byPlaceholder.values()]; }
 
-  unseal(text, { json = false } = {}) {
-    let s = String(text ?? '');
-    for (const [ph, { type, value }] of this.byPlaceholder) {
-      const n = ph.slice(OPEN.length + type.length + 1, -CLOSE.length);
-      const re = new RegExp(`(?:${OPEN}|\\[\\[?|«|<)?\\b${type}_${n}\\b(?:${CLOSE}|\\]\\]?|»|>)?`, 'g');
-      const rep = json ? JSON.stringify(value).slice(1, -1) : value;
-      s = s.replace(re, () => rep);
-    }
-    return s;
+  /**
+   * Put the real values back.
+   *
+   * Default (lenient) mode restores every form that names a placeholder issued by THIS session:
+   * the exact ⟦EMAIL_1⟧, mangled forms such as [EMAIL_1], [[EMAIL_1]], «EMAIL_1», <EMAIL_1>, and the bare word
+   * EMAIL_1. That is what makes a model's slightly-mangled reply round-trip, and it is also a risk: a model (or
+   * text it copied from an attacker) that writes "EMAIL_1" anywhere receives the real address. Placeholders that
+   * were never issued in this session (EMAIL_9) are never touched in either mode.
+   *
+   * `strict: true` restores only the exact ⟦TYPE_n⟧ tokens this session issued. Use it for any text a model wrote
+   * that will be shown to someone other than the person whose data was sealed.
+   *
+   * Replacement is a single pass: a restored value is never rewritten again, even if it contains text that looks
+   * like another placeholder (PHONE_1@corp.example).
+   */
+  unseal(text, { json = false, strict = false } = {}) {
+    const s = String(text ?? '');
+    if (this.byPlaceholder.size === 0) return s;
+    const ids = new Map();
+    for (const [ph, entry] of this.byPlaceholder) ids.set(ph.slice(OPEN.length, -CLOSE.length), entry);
+    const alt = [...ids.keys()].sort((a, b) => b.length - a.length).join('|');
+    const re = strict
+      ? new RegExp(`${OPEN}(${alt})${CLOSE}`, 'g')
+      : new RegExp(`(?:${OPEN}|\\[\\[?|«|<)?\\b(${alt})\\b(?:${CLOSE}|\\]\\]?|»|>)?`, 'g');
+    return s.replace(re, (_m, id) => {
+      const { value } = ids.get(id);
+      return json ? JSON.stringify(value).slice(1, -1) : value;
+    });
   }
 
   audit(payload) {
