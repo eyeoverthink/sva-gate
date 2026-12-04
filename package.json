@@ -1,6 +1,6 @@
 {
   "name": "@eyeoverthink/sva-gate",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "type": "module",
   "description": "Zero-dependency 3-layer verification SDK, CLI, and stdio MCP server for AI agents: SVA-ER/1 & IETF AER-1 receipts, OPEG/1 execution gates, StreamSealGuard split-token privacy membrane, SVA-JEV/1 calibrated epistemic judge, and zero-LLM skill crystallization.",
   "license": "Apache-2.0",
@@ -11,11 +11,26 @@
       "types": "./src/index.d.ts",
       "import": "./src/index.js"
     },
-    "./receipt": "./src/receipt.js",
-    "./judge": "./src/lib/judge-verify.js",
-    "./membrane": "./src/membrane.js",
-    "./skill": "./src/lib/binder-induction.js",
-    "./mcp": "./src/mcp-server.js"
+    "./receipt": {
+      "types": "./src/receipt.d.ts",
+      "import": "./src/receipt.js"
+    },
+    "./judge": {
+      "types": "./src/lib/judge-verify.d.ts",
+      "import": "./src/lib/judge-verify.js"
+    },
+    "./membrane": {
+      "types": "./src/membrane.d.ts",
+      "import": "./src/membrane.js"
+    },
+    "./skill": {
+      "types": "./src/lib/binder-induction.d.ts",
+      "import": "./src/lib/binder-induction.js"
+    },
+    "./mcp": {
+      "types": "./src/mcp-server.d.ts",
+      "import": "./src/mcp-server.js"
+    }
   },
   "bin": {
     "sva-gate": "bin/sva-gate.js"

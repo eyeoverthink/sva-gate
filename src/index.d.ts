@@ -75,23 +75,48 @@ export function evaluateOpeg1(doc: Record<string, unknown>, opts?: TrustOptions)
 };
 
 export const JEV_SEMANTICS: 'stability-signal-not-correctness';
+export const JEV_CHOICES: Set<'decide' | 'noise' | 'settled'>;
 export function wilsonLower95(right: number, total: number, z?: number): number;
 export function flatText(text: string): string;
 export function extractFactualTerms(text: string): Set<string>;
 export function evaluateSvaJev1(doc: Record<string, unknown>): { ok: boolean; mode: string; reason?: string; [k: string]: unknown };
 
-export function detect(text: string): Array<{ type: string; value: string; start: number; end: number }>;
+export function detect(text: string, opts?: { terms?: string[] }): Array<{ type: string; value: string; start: number; end: number }>;
 export class SealSession {
+  readonly size: number;
+  placeholder(type: string, value: string): string;
   apply(text: string, findings: unknown[]): string;
-  restore(text: string): string;
-  audit(outbound: string): { clean: boolean; leaks: unknown[] };
+  values(): Array<{ type: string; value: string }>;
+  unseal(text: string, opts?: { json?: boolean }): string;
+  audit(outbound: string): { clean: boolean; leaks: string[] };
 }
+export class MembraneLeak extends Error {
+  leaks: string[];
+  constructor(leaks: string[], message?: string | null);
+}
+export const MEMBRANE_NOTE: string;
+export const SECRET_PREFIXES: string[];
+export function tailHoldLength(text: string): number;
 export class StreamSealGuard {
   session: SealSession;
+  constructor(opts?: { session?: SealSession | null; mode?: 'seal' | 'redact'; maxBuffer?: number });
   push(chunk: string): string;
   flush(): string;
 }
-export function scanInjection(text: string): { suspicious: boolean; reasons: string[] };
+export function scanInjection(text: string): { score: number; flags: string[]; suspicious: boolean };
+export function stripHidden(text: string): string;
+export function redactSecrets(text: string): string;
+export function wrapUntrusted(
+  source: string,
+  content: string,
+  evidence?: { sha256: string; bytes: number } | null,
+): { text: string; scan: { score: number; flags: string[]; suspicious: boolean } };
+export function screenGoal(goal: string): {
+  ok: boolean;
+  reason?: string;
+  notes?: string[];
+  scan?: { score: number; flags: string[]; suspicious: boolean };
+};
 
 export function induce(
   pos: Array<{ task: string; input: Record<string, unknown> }>,
