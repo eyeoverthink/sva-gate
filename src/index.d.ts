@@ -34,26 +34,41 @@ export interface MintResult {
 
 export function mintSvaEr1(opts: MintOptions): MintResult;
 
-export interface SvaEr1Outcome {
-  ok: boolean;
-  outcome: 'verified' | 'verification_failed' | 'rejected_malformed';
-  deliverable: 'verified' | 'not_checked' | 'verification_failed';
-  clock: 'attested' | 'drift' | 'unattested' | 'verification_failed';
+/** Whose signature counts. Without expectedPublicKeys an intact receipt is 'integrity_only' (ok: false). */
+export interface TrustOptions {
+  /** Hex Ed25519 public key(s) allowed to have signed. */
+  expectedPublicKeys?: string | string[] | null;
+  /** Accept any signer (1.x behaviour). Demos and migration only. */
+  allowUnpinned?: boolean;
 }
 
-export function evaluateSvaEr1(input: { receipt: Record<string, unknown>; deliverable?: string | Record<string, unknown> | null }): SvaEr1Outcome;
-export function evaluateAer1V04(receipt: Record<string, unknown>): {
+export interface SvaEr1Outcome {
   ok: boolean;
-  outcome: 'verified' | 'verification_failed';
+  outcome: 'verified' | 'verification_failed' | 'rejected_malformed' | 'integrity_only' | 'untrusted_signer';
+  deliverable: 'verified' | 'not_checked' | 'verification_failed';
+  clock: 'attested' | 'drift' | 'unattested' | 'verification_failed';
+  signer?: string;
+  trust?: 'pinned' | 'unpinned' | 'rejected';
+  merkleEncoding?: 'rfc6962' | 'legacy-hex-text';
+  reason?: string;
+}
+
+/** True for the small-order Ed25519 public keys, which verify any message without a private key. */
+export function isSmallOrderKey(publicKeyHex: string): boolean;
+export function evaluateSvaEr1(input: { receipt: Record<string, unknown>; deliverable?: string | Record<string, unknown> | null } & TrustOptions): SvaEr1Outcome;
+export function evaluateAer1V04(receipt: Record<string, unknown>, opts?: { allowUnpinned?: boolean }): {
+  ok: boolean;
+  outcome: 'verified' | 'verification_failed' | 'integrity_only';
   clockAttestation: 'absent';
   issuerKeyBinding: 'absent';
+  trust?: 'unsigned' | 'unpinned';
   reason?: string;
   payload?: Record<string, unknown>;
 };
-export function verifyAnyReceipt(receipt: Record<string, unknown>, opts?: { deliverable?: string | Record<string, unknown> | null }): Record<string, unknown>;
-export function evaluateOpeg1(doc: Record<string, unknown>): {
+export function verifyAnyReceipt(receipt: Record<string, unknown>, opts?: { deliverable?: string | Record<string, unknown> | null } & TrustOptions): Record<string, unknown>;
+export function evaluateOpeg1(doc: Record<string, unknown>, opts?: TrustOptions): {
   ok: boolean;
-  gate: 'pass' | 'blocked';
+  gate: 'pass' | 'blocked' | 'integrity_only';
   receiptFormat: string;
   reason?: string;
   receiptOutcome: Record<string, unknown> | null;

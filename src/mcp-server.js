@@ -15,7 +15,7 @@ import { induce, leaveOneOut, applySpec, novelWording } from './lib/binder-induc
 
 export const SERVER_INFO = {
   name: '@eyeoverthink/sva-gate',
-  version: '1.0.0',
+  version: '2.0.0',
 };
 
 export const MCP_TOOLS = [
@@ -54,7 +54,9 @@ export const MCP_TOOLS = [
       required: ['receipt'],
       properties: {
         receipt: { type: 'object', description: 'SVA-ER/1 or AER-1 v0.4 receipt JSON object.' },
-        deliverable: { description: 'Optional deliverable string or JSON object to verify against deliverableSha256.' },
+        deliverable: { description: 'Optional deliverable string or JSON object to verify against deliverableSha256 (SVA-ER/1) or the outputs (AER-1).' },
+        expectedPublicKeys: { type: 'array', items: { type: 'string' }, description: 'Hex Ed25519 key(s) allowed to have signed. Without them an intact receipt is reported as integrity_only (ok: false), because anyone can mint an intact receipt with their own key.' },
+        allowUnpinned: { type: 'boolean', description: 'Accept any signer (1.x behaviour). For demos and migration only; the result says trust: unpinned.' },
       },
     },
   },
@@ -66,6 +68,8 @@ export const MCP_TOOLS = [
       required: ['envelope'],
       properties: {
         envelope: { type: 'object', description: 'OPEG/1 S4_COMMIT envelope JSON object.' },
+        expectedPublicKeys: { type: 'array', items: { type: 'string' }, description: 'Hex Ed25519 key(s) allowed to have signed. Without them an intact receipt is reported as integrity_only (ok: false), because anyone can mint an intact receipt with their own key.' },
+        allowUnpinned: { type: 'boolean', description: 'Accept any signer (1.x behaviour). For demos and migration only; the result says trust: unpinned.' },
       },
     },
   },
@@ -148,10 +152,10 @@ function runTool(name, args = {}) {
       });
     }
     case 'sva_verify_receipt': {
-      return verifyAnyReceipt(args.receipt, { deliverable: args.deliverable ?? null });
+      return verifyAnyReceipt(args.receipt, { deliverable: args.deliverable ?? null, expectedPublicKeys: args.expectedPublicKeys ?? null, allowUnpinned: args.allowUnpinned === true });
     }
     case 'sva_opeg_check': {
-      return evaluateOpeg1(args.envelope);
+      return evaluateOpeg1(args.envelope, { expectedPublicKeys: args.expectedPublicKeys ?? null, allowUnpinned: args.allowUnpinned === true });
     }
     case 'sva_judge_audit': {
       return evaluateSvaJev1(args.envelope);

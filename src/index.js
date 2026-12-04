@@ -10,6 +10,7 @@ export {
   evaluateAer1V04,
   verifyAnyReceipt,
   evaluateOpeg1,
+  isSmallOrderKey,
 } from './receipt.js';
 
 export {

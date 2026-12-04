@@ -42,30 +42,40 @@ test('Layer 1+2: mintSvaEr1 + verifyAnyReceipt + evaluateOpeg1 pass & fail-close
     events: [{ kind: 'tool.call', actor: 'calc', data: { tool: 'ep3' } }],
     clockStatus: 'unattested',
   });
-  const vOk = verifyAnyReceipt(minted.receipt, { deliverable: minted.deliverable });
+  const pin = { expectedPublicKeys: [minted.publicKeyHex] };
+  const vOk = verifyAnyReceipt(minted.receipt, { deliverable: minted.deliverable, ...pin });
   assert.equal(vOk.ok, true);
+  assert.equal(vOk.trust, 'pinned');
+  assert.equal(vOk.merkleEncoding, 'rfc6962');
   assert.equal(vOk.format, 'sva-er/1');
   assert.equal(vOk.deliverable, 'verified');
   assert.equal(vOk.clock, 'unattested');
 
-  const gOk = evaluateOpeg1(minted.opegEnvelope);
+  const gOk = evaluateOpeg1(minted.opegEnvelope, pin);
   assert.equal(gOk.ok, true);
   assert.equal(gOk.gate, 'pass');
+
+  // Without a trusted key an intact receipt is integrity_only, never pass.
+  assert.equal(verifyAnyReceipt(minted.receipt, { deliverable: minted.deliverable }).outcome, 'integrity_only');
+  assert.equal(evaluateOpeg1(minted.opegEnvelope).gate, 'integrity_only');
 
   // Tamper rSan
   const bad = structuredClone(minted.opegEnvelope);
   bad.sanitizer.rSan.alpha = 1;
-  assert.equal(evaluateOpeg1(bad).ok, false);
+  assert.equal(evaluateOpeg1(bad, pin).ok, false);
 
   // DIRECT_INFERENCE bypass blocked
   const direct = structuredClone(minted.opegEnvelope);
   direct.mode = 'DIRECT_INFERENCE';
-  assert.equal(evaluateOpeg1(direct).ok, false);
+  assert.equal(evaluateOpeg1(direct, pin).ok, false);
 });
 
 test('Layer 2 Interop: IETF AER-1 v0.4 served real-04.json verifies standalone and through OPEG/1 gate', () => {
+  // AER-1 v0.4 carries no issuer signature: intact, but integrity only unless the caller opts out.
   const vAer = verifyAnyReceipt(AER1_REAL_04);
-  assert.equal(vAer.ok, true);
+  assert.equal(vAer.ok, false);
+  assert.equal(vAer.outcome, 'integrity_only');
+  assert.equal(verifyAnyReceipt(AER1_REAL_04, { allowUnpinned: true }).ok, true);
   assert.equal(vAer.format, 'aer-1');
   assert.equal(vAer.clockAttestation, 'absent');
   assert.equal(vAer.issuerKeyBinding, 'absent');
@@ -80,13 +90,14 @@ test('Layer 2 Interop: IETF AER-1 v0.4 served real-04.json verifies standalone a
     sanitizer: { status: 'SUCCESS', rSan: AER1_OUTPUTS, rSanSha256: rSanSha },
     receipt: AER1_REAL_04,
   };
-  const gOk = evaluateOpeg1(envOk);
+  assert.equal(evaluateOpeg1(envOk).gate, 'integrity_only');
+  const gOk = evaluateOpeg1(envOk, { allowUnpinned: true });
   assert.equal(gOk.ok, true);
-  assert.deepEqual(gOk.receiptOutcome, { outcome: 'verified', clockAttestation: 'absent', issuerKeyBinding: 'absent' });
+  assert.deepEqual(gOk.receiptOutcome, { outcome: 'verified', clockAttestation: 'absent', issuerKeyBinding: 'absent', trust: 'unpinned' });
 
   const envTampered = structuredClone(envOk);
   envTampered.sanitizer.rSan.price_usd = 1;
-  assert.equal(evaluateOpeg1(envTampered).ok, false);
+  assert.equal(evaluateOpeg1(envTampered, { allowUnpinned: true }).ok, false);
 });
 
 test('Layer 2 Membrane: StreamSealGuard catches split-token API keys, SSNs, emails & injection', () => {
@@ -189,20 +200,20 @@ test('Live stdio JSON-RPC 2.0 MCP Server: initialize, tools/list, and all 6 tool
     const { receipt, deliverable, opegEnvelope } = minted.result.structuredContent;
     const verified = await call(5, 'tools/call', {
       name: 'sva_verify_receipt',
-      arguments: { receipt, deliverable },
+      arguments: { receipt, deliverable, expectedPublicKeys: [minted.result.structuredContent.publicKeyHex] },
     });
     assert.equal(verified.result.structuredContent.ok, true);
 
     const aerVerified = await call(6, 'tools/call', {
       name: 'sva_verify_receipt',
-      arguments: { receipt: AER1_REAL_04 },
+      arguments: { receipt: AER1_REAL_04, allowUnpinned: true },
     });
     assert.equal(aerVerified.result.structuredContent.ok, true);
     assert.equal(aerVerified.result.structuredContent.format, 'aer-1');
 
     const gatePass = await call(7, 'tools/call', {
       name: 'sva_opeg_check',
-      arguments: { envelope: opegEnvelope },
+      arguments: { envelope: opegEnvelope, expectedPublicKeys: [minted.result.structuredContent.publicKeyHex] },
     });
     assert.equal(gatePass.result.structuredContent.gate, 'pass');
 

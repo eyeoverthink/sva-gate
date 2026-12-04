@@ -1,5 +1,13 @@
 # `@eyeoverthink/sva-gate` (`v1.0.0`)
 
+> **2.0.0 — breaking: verification now asks whose signature counts.** A receipt is `ok` only when it is intact
+> **and** signed by a key you name in `expectedPublicKeys` (CLI: `--key <hex>`). Without it an intact receipt is
+> `outcome: 'integrity_only'`, because anyone can mint an intact receipt with their own key. Small-order Ed25519
+> keys (which verify any message with no private key) are refused. AER-1 v0.4 receipts carry no issuer signature and
+> are reported as `integrity_only`; their deliverable is now checked against the outputs. The Merkle tree is now real
+> RFC 6962 (raw digest bytes); receipts minted by 1.x still verify and report `merkleEncoding: 'legacy-hex-text'`.
+> `allowUnpinned: true` (CLI `--allow-unpinned`) restores the 1.x behaviour for demos and migration.
+
 [![CI: Node + MCP + Python](https://github.com/eyeoverthink/sva-gate/actions/workflows/ci.yml/badge.svg)](https://github.com/eyeoverthink/sva-gate/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
@@ -73,9 +81,12 @@ import {
 } from '@eyeoverthink/sva-gate';
 
 // 1. Mint & verify an SVA-ER/1 receipt + OPEG/1 S4_COMMIT envelope
-const { receipt, deliverable, opegEnvelope } = mintSvaEr1({ rSan: { ok: true, value: 42 } });
-console.log(verifyAnyReceipt(receipt, { deliverable })); // { format: 'sva-er/1', ok: true, outcome: 'verified', ... }
-console.log(evaluateOpeg1(opegEnvelope));                // { ok: true, gate: 'pass', ... }
+const { receipt, deliverable, opegEnvelope, publicKeyHex } = mintSvaEr1({ rSan: { ok: true, value: 42 } });
+// Name the key you trust. The verifier never trusts the key inside the receipt by itself.
+const trust = { expectedPublicKeys: [publicKeyHex] };
+console.log(verifyAnyReceipt(receipt, { deliverable, ...trust })); // { format: 'sva-er/1', ok: true, outcome: 'verified', trust: 'pinned', ... }
+console.log(evaluateOpeg1(opegEnvelope, trust));                // { ok: true, gate: 'pass', ... }
+console.log(verifyAnyReceipt(receipt, { deliverable }));        // { ok: false, outcome: 'integrity_only', ... } — intact, signer not trusted
 
 // 2. Seal split-token API keys across streaming chunks
 const sg = new StreamSealGuard();
