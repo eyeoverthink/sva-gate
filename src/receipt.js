@@ -29,8 +29,40 @@ export function sha256Hex(data) {
   return crypto.createHash('sha256').update(data).digest('hex');
 }
 
-const merkleLeaf = (h) => crypto.createHash('sha256').update(Buffer.from([0x00])).update(String(h), 'utf8').digest('hex');
-const merkleNode = (l, r) => crypto.createHash('sha256').update(Buffer.from([0x01])).update(String(l), 'utf8').update(String(r), 'utf8').digest('hex');
+// RFC 6962 hashes the raw bytes of each digest. Versions 1.x hashed the hex *text* of each digest, so their roots never
+// matched standard RFC 6962 tooling; 2.0 mints with bytes and still verifies 1.x receipts, reporting
+// merkleEncoding: 'legacy-hex-text' so the caller can see which one matched.
+const enc = (h, encoding) => (encoding === 'bytes' ? Buffer.from(String(h), 'hex') : Buffer.from(String(h), 'utf8'));
+const merkleLeaf = (h, encoding = 'bytes') => crypto.createHash('sha256').update(Buffer.from([0x00])).update(enc(h, encoding)).digest('hex');
+const merkleNode = (l, r, encoding = 'bytes') => crypto.createHash('sha256').update(Buffer.from([0x01])).update(enc(l, encoding)).update(enc(r, encoding)).digest('hex');
+
+// The 8 small-order Ed25519 points (and the two non-canonical encodings of 0 and 1), as in libsodium's blocklist,
+// compared with the sign bit cleared. With such a public key, R = identity and S = 0 verify for ANY message, and
+// node:crypto / WebCrypto do not refuse it, so a "signature" can be made with no private key at all.
+const SMALL_ORDER = [
+  '0000000000000000000000000000000000000000000000000000000000000000',
+  '0100000000000000000000000000000000000000000000000000000000000000',
+  '26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05',
+  'c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a',
+  'ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+  'edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+  'eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+].map((h) => Buffer.from(h, 'hex'));
+
+export function isSmallOrderKey(pubHex) {
+  if (!HEX64.test(String(pubHex || ''))) return true;
+  const b = Buffer.from(pubHex, 'hex');
+  b[31] &= 0x7f;
+  return SMALL_ORDER.some((k) => k.equals(b));
+}
+
+// expectedPublicKeys: one hex key or an array of them. Returns a Set of lowercase keys, or null when none given.
+function trustedKeys(expectedPublicKeys) {
+  if (expectedPublicKeys == null) return null;
+  const list = Array.isArray(expectedPublicKeys) ? expectedPublicKeys : [expectedPublicKeys];
+  const keys = list.map((k) => String(k).toLowerCase()).filter((k) => HEX64.test(k) && !isSmallOrderKey(k));
+  return new Set(keys);
+}
 
 export function isValidRfc3339(s) {
   if (typeof s !== 'string') return false;
@@ -77,6 +109,7 @@ function ed25519Sign(privateKey, msg) {
 function ed25519Verify(pubHex, msg, sigHex) {
   try {
     if (!HEX64.test(String(pubHex || '')) || !HEX128.test(String(sigHex || ''))) return false;
+    if (isSmallOrderKey(pubHex)) return false;
     const key = crypto.createPublicKey({
       key: { kty: 'OKP', crv: 'Ed25519', x: Buffer.from(pubHex, 'hex').toString('base64url') },
       format: 'jwk',
@@ -85,13 +118,13 @@ function ed25519Verify(pubHex, msg, sigHex) {
   } catch { return false; }
 }
 
-function buildMerkle(hashes) {
-  const levels = [hashes.map(merkleLeaf)];
+function buildMerkle(hashes, encoding = 'bytes') {
+  const levels = [hashes.map((h) => merkleLeaf(h, encoding))];
   while (levels[levels.length - 1].length > 1) {
     const prev = levels[levels.length - 1];
     const next = [];
     for (let i = 0; i < prev.length; i += 2) {
-      next.push(i + 1 < prev.length ? merkleNode(prev[i], prev[i + 1]) : prev[i]);
+      next.push(i + 1 < prev.length ? merkleNode(prev[i], prev[i + 1], encoding) : prev[i]);
     }
     levels.push(next);
   }
@@ -126,15 +159,15 @@ function expectedSteps(seq, size) {
   return steps;
 }
 
-function verifyMerkle({ leaf, seq, size, root, path: steps }) {
+function verifyMerkle({ leaf, seq, size, root, path: steps }, encoding = 'bytes') {
   if (!HEX64.test(String(leaf || '')) || !HEX64.test(String(root || '')) || !Array.isArray(steps)) return false;
   const exp = expectedSteps(seq, size);
   if (!exp || exp.length !== steps.length) return false;
-  let h = merkleLeaf(leaf);
+  let h = merkleLeaf(leaf, encoding);
   for (let i = 0; i < steps.length; i++) {
     const s = steps[i];
     if (!s || !HEX64.test(String(s.hash || '')) || Boolean(s.left) !== exp[i]) return false;
-    h = s.left ? merkleNode(s.hash, h) : merkleNode(h, s.hash);
+    h = s.left ? merkleNode(s.hash, h, encoding) : merkleNode(h, s.hash, encoding);
   }
   return h === root;
 }
@@ -151,7 +184,10 @@ export function mintSvaEr1({
   issuedAt = new Date().toISOString(),
   keypair = null,
   seedHex = null,
+  // 'bytes' = RFC 6962 (2.0 default). 'hex-text' mints a 1.x-compatible receipt for verifiers not yet on 2.0.
+  merkleEncoding = 'bytes',
 } = {}) {
+  if (!['bytes', 'hex-text'].includes(merkleEncoding)) throw new Error("merkleEncoding must be 'bytes' or 'hex-text'");
   if (!rSan || typeof rSan !== 'object' || Array.isArray(rSan)) {
     throw new Error('mintSvaEr1 requires rSan to be a plain JSON object');
   }
@@ -192,7 +228,7 @@ export function mintSvaEr1({
   const compHash = sha256Hex(canonical(compCore));
   rows.push({ ...compCore, hash: compHash, sig: ed25519Sign(kp.privateKey, compHash), signer: kp.publicKeyHex });
 
-  const { root, proofOf } = buildMerkle(rows.map((r) => r.hash));
+  const { root, proofOf } = buildMerkle(rows.map((r) => r.hash), merkleEncoding);
   const statement = {
     type: 'sva-er.statement',
     missionId,
@@ -223,23 +259,33 @@ export function mintSvaEr1({
   return { receipt, deliverable, opegEnvelope, publicKeyHex: kp.publicKeyHex, fxId: kp.fxId };
 }
 
-export function evaluateSvaEr1({ receipt, deliverable = null }) {
+/**
+ * Verify an SVA-ER/1 receipt. ok is true only when every check passes AND the signer is a key the caller trusts:
+ *   expectedPublicKeys — the key(s) allowed to have signed (hex). Without them the result is
+ *     { ok: false, outcome: 'integrity_only' }: the receipt is intact, but anyone can mint an intact receipt
+ *     with their own key, so it proves nothing about who produced it.
+ *   allowUnpinned — accept any signer (the 1.x behaviour). For demos and migration only; the result says trust: 'unpinned'.
+ */
+export function evaluateSvaEr1({ receipt, deliverable = null, expectedPublicKeys = null, allowUnpinned = false }) {
   const malformed = { ok: false, outcome: 'rejected_malformed', deliverable: 'not_checked', clock: 'verification_failed' };
-  const failed = (delivState = 'not_checked', clockState = 'verification_failed') => ({
-    ok: false, outcome: 'verification_failed', deliverable: delivState, clock: clockState,
+  const failed = (delivState = 'not_checked', clockState = 'verification_failed', reason = undefined) => ({
+    ok: false, outcome: 'verification_failed', deliverable: delivState, clock: clockState, ...(reason ? { reason } : {}),
   });
   if (!receipt || receipt.spec !== 'sva-er/1') return malformed;
-  const pub = receipt.agency?.publicKey;
+  const pub = String(receipt.agency?.publicKey || '').toLowerCase();
   const st = receipt.statement;
-  if (!HEX64.test(String(pub || '')) || !st || typeof st !== 'object' || Array.isArray(st) || !Array.isArray(receipt.entries)) return malformed;
+  if (!HEX64.test(pub) || !st || typeof st !== 'object' || Array.isArray(st) || !Array.isArray(receipt.entries)) return malformed;
   if (st.type !== 'sva-er.statement' || typeof st.missionId !== 'string' || st.missionId.length === 0) return malformed;
   if (!HEX64.test(String(st.deliverableSha256 || '')) || !HEX64.test(String(st.merkleRoot || ''))) return malformed;
   if (st.merkle !== 'rfc6962-sha256' || !Number.isSafeInteger(st.size) || st.size < 1 || !Number.isSafeInteger(st.entries) || st.entries < 1) return malformed;
   if (!st.clock || typeof st.clock !== 'object' || !['attested', 'drift', 'unattested'].includes(st.clock.status) || !isValidRfc3339(st.clock.issuedAt)) return malformed;
   const clockState = st.clock.status;
+  if (isSmallOrderKey(pub)) return failed('not_checked', clockState, 'weak_key: small-order public key verifies any message');
   if (!ed25519Verify(pub, canonical(st), receipt.statementSig)) return failed('not_checked', clockState);
   if (receipt.entries.length !== st.entries) return failed('not_checked', clockState);
 
+  // One encoding for the whole receipt: RFC 6962 bytes, else the 1.x hex-text encoding.
+  let encoding = null;
   const seen = new Set();
   let hasComplete = false;
   for (const e of receipt.entries) {
@@ -247,8 +293,10 @@ export function evaluateSvaEr1({ receipt, deliverable = null }) {
     seen.add(e.seq);
     const recomputed = sha256Hex(canonical({ seq: e.seq, ts: e.ts, kind: e.kind, actor: e.actor, data: e.data, prev: e.prev }));
     if (recomputed !== e.hash) return failed('not_checked', clockState);
-    if (e.signer !== pub || !ed25519Verify(pub, e.hash, e.sig)) return failed('not_checked', clockState);
-    if (!verifyMerkle({ leaf: e.hash, seq: e.seq, size: st.size, root: st.merkleRoot, path: e.proof })) return failed('not_checked', clockState);
+    if (String(e.signer || '').toLowerCase() !== pub || !ed25519Verify(pub, e.hash, e.sig)) return failed('not_checked', clockState);
+    const proof = { leaf: e.hash, seq: e.seq, size: st.size, root: st.merkleRoot, path: e.proof };
+    if (encoding === null) encoding = verifyMerkle(proof, 'bytes') ? 'bytes' : verifyMerkle(proof, 'hex-text') ? 'hex-text' : null;
+    if (encoding === null || !verifyMerkle(proof, encoding)) return failed('not_checked', clockState);
     if (e.data?.id !== st.missionId && e.data?.missionId !== st.missionId) return failed('not_checked', clockState);
     if (e.kind === 'mission.complete') {
       if (e.data?.resultHash !== st.deliverableSha256) return failed('not_checked', clockState);
@@ -262,10 +310,18 @@ export function evaluateSvaEr1({ receipt, deliverable = null }) {
     if (sha256Hex(delivStr) !== st.deliverableSha256) return failed('verification_failed', clockState);
     delivState = 'verified';
   }
-  return { ok: true, outcome: 'verified', deliverable: delivState, clock: clockState };
+  const merkleEncoding = encoding === 'bytes' ? 'rfc6962' : 'legacy-hex-text';
+  const base = { deliverable: delivState, clock: clockState, signer: pub, merkleEncoding };
+  const trusted = trustedKeys(expectedPublicKeys);
+  if (trusted) {
+    if (!trusted.has(pub)) return { ok: false, outcome: 'untrusted_signer', ...base, trust: 'rejected', reason: 'signer is not one of expectedPublicKeys' };
+    return { ok: true, outcome: 'verified', ...base, trust: 'pinned' };
+  }
+  if (allowUnpinned) return { ok: true, outcome: 'verified', ...base, trust: 'unpinned' };
+  return { ok: false, outcome: 'integrity_only', ...base, trust: 'unpinned', reason: 'intact, but no expectedPublicKeys given: anyone can mint an intact receipt with their own key' };
 }
 
-export function evaluateAer1V04(r) {
+export function evaluateAer1V04(r, { allowUnpinned = false } = {}) {
   const fail = (reason) => ({ ok: false, outcome: 'verification_failed', clockAttestation: 'absent', issuerKeyBinding: 'absent', reason });
   if (!r || typeof r !== 'object' || Array.isArray(r)) return fail('not an object');
   if (typeof r.id !== 'string' || !AER1_UUID.test(r.id) || r.id === AER1_NIL_UUID) return fail('invalid id');
@@ -294,22 +350,35 @@ export function evaluateAer1V04(r) {
     tool: { name: r.tool.name, scope: r.tool.scope, version: r.tool.version },
   };
   if ('sha256:' + sha256Hex(Buffer.from(canonical(metaBlock), 'utf8')) !== r.metadata_hash) return fail('metadata_hash mismatch');
-  return { ok: true, outcome: 'verified', clockAttestation: 'absent', issuerKeyBinding: 'absent', payload };
+  // Every field is consistent, but nothing binds the receipt to an issuer: anyone can build one for any outputs.
+  if (allowUnpinned) return { ok: true, outcome: 'verified', clockAttestation: 'absent', issuerKeyBinding: 'absent', trust: 'unpinned', payload };
+  return { ok: false, outcome: 'integrity_only', clockAttestation: 'absent', issuerKeyBinding: 'absent', trust: 'unsigned',
+    reason: 'AER-1 v0.4 receipt is internally consistent but carries no issuer signature', payload };
 }
 
-export function verifyAnyReceipt(receipt, { deliverable = null } = {}) {
+export function verifyAnyReceipt(receipt, { deliverable = null, expectedPublicKeys = null, allowUnpinned = false } = {}) {
   if (receipt && receipt.spec === 'sva-er/1') {
-    return { format: 'sva-er/1', ...evaluateSvaEr1({ receipt, deliverable }) };
+    return { format: 'sva-er/1', ...evaluateSvaEr1({ receipt, deliverable, expectedPublicKeys, allowUnpinned }) };
   }
   if (receipt && receipt.receipt_schema_version === '0.4') {
-    const res = evaluateAer1V04(receipt);
+    const res = evaluateAer1V04(receipt, { allowUnpinned });
     const { payload, ...summary } = res;
-    return { format: 'aer-1', ...summary, ...(payload ? { outputs: payload.outputs } : {}) };
+    const out = { format: 'aer-1', ...summary, ...(payload ? { outputs: payload.outputs } : {}) };
+    // The deliverable must be the receipt's outputs (canonical JSON), or hash to outputs.rSanSha256.
+    if (deliverable != null && payload) {
+      const delivStr = typeof deliverable === 'string' ? deliverable : canonical(deliverable);
+      const outputs = payload.outputs;
+      const bound = (outputs !== undefined && canonical(outputs) === delivStr)
+        || [sha256Hex(delivStr), 'sha256:' + sha256Hex(delivStr)].includes(outputs?.rSanSha256);
+      out.deliverable = bound ? 'verified' : 'verification_failed';
+      if (!bound) { out.ok = false; out.outcome = 'verification_failed'; out.reason = 'deliverable does not match the receipt outputs'; }
+    } else out.deliverable = 'not_checked';
+    return out;
   }
   return { format: 'unknown', ok: false, outcome: 'rejected_malformed', reason: 'Unrecognized receipt format (expected sva-er/1 or aer-1 v0.4)' };
 }
 
-export function evaluateOpeg1(doc) {
+export function evaluateOpeg1(doc, { expectedPublicKeys = null, allowUnpinned = false } = {}) {
   const blocked = (reason, receiptFormat = doc?.receiptFormat ?? 'sva-er/1', receiptOutcome = null) => ({
     ok: false, gate: 'blocked', receiptFormat, reason, receiptOutcome,
   });
@@ -322,19 +391,21 @@ export function evaluateOpeg1(doc) {
   if (sha256Hex(rSanCanon) !== san.rSanSha256) return blocked('rSanSha256 mismatch');
   const fmt = doc.receiptFormat ?? 'sva-er/1';
   if (fmt === 'sva-er/1') {
-    const er = evaluateSvaEr1({ receipt: doc.receipt, deliverable: rSanCanon });
+    const er = evaluateSvaEr1({ receipt: doc.receipt, deliverable: rSanCanon, expectedPublicKeys, allowUnpinned });
+    if (er.outcome === 'integrity_only' && er.deliverable === 'verified') return { ok: false, gate: 'integrity_only', receiptFormat: fmt, reason: er.reason, receiptOutcome: er };
     if (er.ok !== true || er.outcome !== 'verified' || er.deliverable !== 'verified') return blocked('sva-er/1 receipt failed', fmt, er);
     return { ok: true, gate: 'pass', receiptFormat: fmt, receiptOutcome: er };
   }
   if (fmt === 'aer-1') {
-    const aer = evaluateAer1V04(doc.receipt);
-    const receiptOutcome = { outcome: aer.outcome, clockAttestation: aer.clockAttestation, issuerKeyBinding: aer.issuerKeyBinding };
-    if (!aer.ok) return blocked(aer.reason, fmt, receiptOutcome);
+    const aer = evaluateAer1V04(doc.receipt, { allowUnpinned });
+    const receiptOutcome = { outcome: aer.outcome, clockAttestation: aer.clockAttestation, issuerKeyBinding: aer.issuerKeyBinding, trust: aer.trust };
+    if (!aer.ok && aer.outcome !== 'integrity_only') return blocked(aer.reason, fmt, receiptOutcome);
     const outputs = aer.payload?.outputs;
     const directOk = outputs !== undefined && sha256Hex(canonical(outputs)) === san.rSanSha256;
     const explicit = outputs?.rSanSha256;
     const explicitOk = explicit === san.rSanSha256 || explicit === 'sha256:' + san.rSanSha256;
     if (!directOk && !explicitOk) return blocked('aer-1 outputs binding mismatch', fmt, receiptOutcome);
+    if (!aer.ok) return { ok: false, gate: 'integrity_only', receiptFormat: fmt, reason: aer.reason, receiptOutcome };
     return { ok: true, gate: 'pass', receiptFormat: fmt, receiptOutcome };
   }
   return blocked(`unsupported receiptFormat: ${fmt}`, fmt);

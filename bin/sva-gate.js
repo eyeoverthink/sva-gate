@@ -26,11 +26,27 @@ Commands:
   sva-gate seal <text>                             Seal PII/secrets & scan for prompt injection
   sva-gate stream-demo                             Demonstrate StreamSealGuard cross-token sealing
   sva-gate mint <json-file | inline-json>          Mint SVA-ER/1 receipt + OPEG/1 S4_COMMIT envelope
-  sva-gate verify <receipt.json> [deliverable]     Verify SVA-ER/1 or IETF AER-1 v0.4 receipt offline
-  sva-gate gate <opeg-envelope.json>               Evaluate OPEG/1 S4_COMMIT gate fail-closed
+  sva-gate verify <receipt.json> [deliverable] --key <hex>   Verify SVA-ER/1 or IETF AER-1 v0.4 receipt offline
+  sva-gate gate <opeg-envelope.json> --key <hex>             Evaluate OPEG/1 S4_COMMIT gate fail-closed
+
+  --key <hex>        Ed25519 public key allowed to have signed (repeatable). Without it an intact
+                     receipt is reported as integrity_only and the exit code is 1.
+  --allow-unpinned   Accept any signer (1.x behaviour; demos and migration only).
   sva-gate judge <jev-envelope.json>               Evaluate SVA-JEV/1 epistemic judge gate
   sva-gate self-test                               Run built-in 3-layer end-to-end verification check
 `;
+
+// --key <hex> (repeatable): the Ed25519 key(s) allowed to have signed. --allow-unpinned: accept any signer (1.x behaviour).
+function trustFlags(argv) {
+  const args = [], keys = [];
+  let allowUnpinned = false;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--key') keys.push(argv[++i]);
+    else if (argv[i] === '--allow-unpinned') allowUnpinned = true;
+    else args.push(argv[i]);
+  }
+  return { args, trust: { expectedPublicKeys: keys.length ? keys : null, allowUnpinned } };
+}
 
 function readJsonArg(arg) {
   if (!arg) throw new Error('Missing JSON argument or file path');
@@ -65,17 +81,19 @@ if (cmd === 'mcp') {
   const res = mintSvaEr1({ rSan });
   console.log(JSON.stringify(res, null, 2));
 } else if (cmd === 'verify') {
-  const receipt = readJsonArg(rest[0]);
+  const { args: pos, trust } = trustFlags(rest);
+  const receipt = readJsonArg(pos[0]);
   let deliverable = null;
-  if (rest[1]) {
-    deliverable = fs.existsSync(rest[1]) ? fs.readFileSync(rest[1], 'utf8') : rest[1];
+  if (pos[1]) {
+    deliverable = fs.existsSync(pos[1]) ? fs.readFileSync(pos[1], 'utf8') : pos[1];
   }
-  const res = verifyAnyReceipt(receipt, { deliverable });
+  const res = verifyAnyReceipt(receipt, { deliverable, ...trust });
   console.log(JSON.stringify(res, null, 2));
   process.exit(res.ok ? 0 : 1);
 } else if (cmd === 'gate') {
-  const env = readJsonArg(rest[0]);
-  const res = evaluateOpeg1(env);
+  const { args: pos, trust } = trustFlags(rest);
+  const env = readJsonArg(pos[0]);
+  const res = evaluateOpeg1(env, trust);
   console.log(JSON.stringify(res, null, 2));
   process.exit(res.ok ? 0 : 1);
 } else if (cmd === 'judge') {
@@ -86,11 +104,12 @@ if (cmd === 'mcp') {
 } else if (cmd === 'self-test') {
   // 1. Layer 1 + 2: Mint SVA-ER/1 + OPEG/1, verify pass, verify tamper block
   const minted = mintSvaEr1({ agencyName: 'sva-gate-selftest', missionId: 'ms_selftest', rSan: { answer: 42, unit: 'ms' } });
-  const rOk = verifyAnyReceipt(minted.receipt, { deliverable: minted.deliverable });
-  const gOk = evaluateOpeg1(minted.opegEnvelope);
+  const pin = { expectedPublicKeys: [minted.publicKeyHex] };
+  const rOk = verifyAnyReceipt(minted.receipt, { deliverable: minted.deliverable, ...pin });
+  const gOk = evaluateOpeg1(minted.opegEnvelope, pin);
   const badEnv = structuredClone(minted.opegEnvelope);
   badEnv.sanitizer.rSan.answer = 999;
-  const gBad = evaluateOpeg1(badEnv);
+  const gBad = evaluateOpeg1(badEnv, pin);
 
   // 2. Layer 2: StreamSealGuard cross-token secret sealing
   const sg = new StreamSealGuard();
