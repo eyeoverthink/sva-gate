@@ -26,6 +26,10 @@ export {
   StreamSealGuard,
   tailHoldLength,
   SECRET_PREFIXES,
+  PRIMARY_REDACTION_RULES,
+  scanPromptInjection,
+  auditSealedOutput,
+  sealTextHardened,
 } from './membrane.js';
 
 export {

@@ -10,7 +10,7 @@
 import readline from 'node:readline';
 import fs from 'node:fs';
 import { mintSvaEr1, verifyAnyReceipt, evaluateOpeg1 } from './receipt.js';
-import { detect, SealSession, StreamSealGuard, scanInjection } from './membrane.js';
+import { detect, SealSession, StreamSealGuard, scanInjection, auditSealedOutput } from './membrane.js';
 import { evaluateSvaJev1 } from './lib/judge-verify.js';
 import { induce, leaveOneOut, explainApply, novelWording } from './lib/binder-induction.js';
 
@@ -52,14 +52,31 @@ export const MCP_TOOLS = [
     },
     outputSchema: {
       type: 'object',
-      required: ['ok', 'mode', 'sealed', 'sealedText', 'audit', 'injection'],
+      required: ['ok', 'verdict', 'mode', 'sealed', 'sealedText', 'audit', 'injection'],
       properties: {
-        ok: { type: 'boolean', description: 'True only when sealing completed with zero unsealed egress leaks and no suspicious prompt-injection/hidden-Unicode flags.' },
+        ok: { type: 'boolean', description: 'True only when verdict is ALLOW (zero unsealed egress leaks and no suspicious prompt-injection/hidden-Unicode flags).' },
+        verdict: {
+          type: 'string',
+          enum: ['ALLOW', 'QUARANTINE', 'BLOCK'],
+          description: 'Fail-closed security decision: ALLOW when clean, QUARANTINE on prompt/Unicode injection, BLOCK on unsealed canary leak.',
+        },
         mode: { type: 'string', enum: ['single', 'stream'], description: 'Sealing mode used (single string or streaming chunks).' },
         sealed: { type: 'string', description: 'Sanitized text with secrets and PII replaced by deterministic typed placeholders.' },
         sealedText: { type: 'string', description: 'Alias of sealed for structured-output clients expecting sealedText.' },
         findingsCount: { type: 'integer', minimum: 0, description: 'Count of PII and secret spans detected in single-string mode.' },
-        audit: { type: 'object', description: 'Egress audit result ({ clean, leaks }) verifying zero raw secrets remain.' },
+        audit: {
+          type: 'object',
+          required: ['clean', 'leaks'],
+          properties: {
+            clean: { type: 'boolean', description: 'True only when independent post-seal prefix canaries find zero surviving secrets.' },
+            leaks: {
+              type: 'array',
+              items: { type: 'string', description: 'Triggered canary rule identifier.' },
+              description: 'Independent canary leak codes detected in sealedText (empty when clean is true).',
+            },
+          },
+          description: 'Independent post-redaction egress canary report.',
+        },
         injection: { type: 'object', description: 'Prompt-injection and hidden-Unicode scan result ({ score, flags, suspicious }).' },
       },
     },
@@ -292,14 +309,21 @@ export function formatMcpToolResult(resultPayload, isError = false) {
 function runTool(name, args = {}) {
   switch (name) {
     case 'sva_seal_text': {
+      const mergeAudit = (sessionAudit, sealedText) => {
+        const canary = auditSealedOutput(sealedText);
+        const leaks = [...new Set([...(sessionAudit.leaks || []), ...(canary.leaks || [])])];
+        return { clean: leaks.length === 0, leaks };
+      };
       if (Array.isArray(args.chunks) && args.chunks.length > 0) {
         const sg = new StreamSealGuard();
         const sealed = args.chunks.map((c) => sg.push(String(c))).join('') + sg.flush();
         const fullRaw = args.chunks.map(String).join('');
-        const audit = sg.session.audit(sealed);
+        const audit = mergeAudit(sg.session.audit(sealed), sealed);
         const injection = scanInjection(fullRaw);
+        const verdict = !audit.clean ? 'BLOCK' : (injection.suspicious ? 'QUARANTINE' : 'ALLOW');
         return {
-          ok: audit.clean && !injection.suspicious,
+          ok: verdict === 'ALLOW',
+          verdict,
           mode: 'stream',
           sealed,
           sealedText: sealed,
@@ -311,10 +335,12 @@ function runTool(name, args = {}) {
       const findings = detect(text);
       const session = new SealSession();
       const sealed = session.apply(text, findings);
-      const audit = session.audit(sealed);
+      const audit = mergeAudit(session.audit(sealed), sealed);
       const injection = scanInjection(text);
+      const verdict = !audit.clean ? 'BLOCK' : (injection.suspicious ? 'QUARANTINE' : 'ALLOW');
       return {
-        ok: audit.clean && !injection.suspicious,
+        ok: verdict === 'ALLOW',
+        verdict,
         mode: 'single',
         sealed,
         sealedText: sealed,

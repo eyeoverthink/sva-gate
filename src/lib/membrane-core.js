@@ -16,7 +16,7 @@ function luhn(digits) {
 
 const DETECTORS = [
   ['SECRET', /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g],
-  ['SECRET', /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{12,}\b|\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{12,}\b|\bgh[pousr]_[A-Za-z0-9_]{12,}\b|\bgithub_pat_[A-Za-z0-9_]{12,}\b|\bhf_[A-Za-z0-9]{12,}\b|\bAIza[0-9A-Za-z_-]{16,}\b|\bxox[abpr]-[A-Za-z0-9-]{10,}\b|\bAKIA[0-9A-Z]{12,}\b/g],
+  ['SECRET', /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}\b|\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}\b|\bgh[pousr]_[A-Za-z0-9_]{8,}\b|\bgithub_pat_[A-Za-z0-9_]{8,}\b|\bhf_[A-Za-z0-9]{8,}\b|\bAIza[0-9A-Za-z_-]{16,}\b|\bxox[abprs]-[A-Za-z0-9-]{8,}\b|\b(?:AKIA|ASIA)[0-9A-Z]{12,20}\b/g],
   // Bearer credentials: only the token after the scheme is sealed. Bounded whitespace keeps it linear.
   ['SECRET', /(?<=\bBearer[ \t]{1,4})[A-Za-z0-9._~+/=-]{16,}/g],
   ['SECRET', /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g],
