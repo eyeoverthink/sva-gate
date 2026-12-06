@@ -50,7 +50,11 @@ export function detect(text, { terms = [] } = {}) {
     re.lastIndex = 0;
     for (const m of s.matchAll(re)) {
       let value = m[0].trim();
-      if (type === 'SECRET' || type === 'URL' || type === 'EMAIL') value = value.replace(/[.,;:!?)]+$/, '');
+      if (type === 'SECRET' || type === 'URL' || type === 'EMAIL') {
+        let endIdx = value.length;
+        while (endIdx > 0 && '.,;:!?)'.includes(value[endIdx - 1])) endIdx--;
+        value = value.slice(0, endIdx);
+      }
       if (!value || (VALIDATE[type] && !VALIDATE[type](value))) continue;
       const start = m.index + m[0].indexOf(value);
       spans.push({ start, end: start + value.length, type, value });

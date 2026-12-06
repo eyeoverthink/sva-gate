@@ -83,8 +83,9 @@ export function tailHoldLength(text) {
   //    Every single-token detector (email, JWT, API key, URL with a token, card, SSN) can only match a run that
   //    has ended, so the run in progress is always held. (1.3.0 capped this at 32 characters and skipped it when
   //    the run was the whole buffer, so a fragment that arrived as its own chunk was emitted at once.)
-  const wordTail = text.match(/\S+$/);
-  if (wordTail) hold = Math.max(hold, wordTail[0].length);
+  let wsIdx = text.length;
+  while (wsIdx > 0 && !/\s/.test(text[wsIdx - 1])) wsIdx--;
+  hold = Math.max(hold, text.length - wsIdx);
 
   // 5. A PEM block that has begun but not ended (its body contains newlines, so rule 4 cannot cover it).
   const begin = text.lastIndexOf('-----BEGIN ');
