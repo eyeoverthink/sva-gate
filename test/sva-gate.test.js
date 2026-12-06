@@ -192,7 +192,7 @@ test('Live stdio JSON-RPC 2.0 MCP Server: initialize, tools/list, and all 6 tool
     assert.equal(seal.result.structuredContent.audit.clean, true);
     assert.ok(!seal.result.structuredContent.sealed.includes('sk-ant-api03'));
 
-    // 2. sva_mint_receipt -> 3. sva_verify_receipt -> 4. sva_opeg_check
+    // 2. sva_mint_receipt -> 3. sva_verify_receipt -> 4. sva_check_opeg
     const minted = await call(4, 'tools/call', {
       name: 'sva_mint_receipt',
       arguments: { rSan: { verified: true, score: 100 }, agencyName: 'mcp-test' },
@@ -212,7 +212,7 @@ test('Live stdio JSON-RPC 2.0 MCP Server: initialize, tools/list, and all 6 tool
     assert.equal(aerVerified.result.structuredContent.format, 'aer-1');
 
     const gatePass = await call(7, 'tools/call', {
-      name: 'sva_opeg_check',
+      name: 'sva_check_opeg',
       arguments: { envelope: opegEnvelope, expectedPublicKeys: [minted.result.structuredContent.publicKeyHex] },
     });
     assert.equal(gatePass.result.structuredContent.gate, 'pass');

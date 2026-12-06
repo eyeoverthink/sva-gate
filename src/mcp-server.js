@@ -3,7 +3,7 @@
 //   1. sva_seal_text         (EMA/1 privacy membrane + StreamSealGuard + injection scan)
 //   2. sva_mint_receipt      (SVA-ER/1 Ed25519 + RFC 6962 Merkle receipt & OPEG/1 envelope)
 //   3. sva_verify_receipt    (SVA-ER/1 & AER-1 v0.4 verifier; AER-1 = individual Internet-Draft draft-zambo-aer1-26)
-//   4. sva_opeg_check        (OPEG/1 S4_COMMIT fail-closed execution gate)
+//   4. sva_check_opeg        (OPEG/1 S4_COMMIT fail-closed execution gate)
 //   5. sva_judge_audit       (SVA-JEV/1 calibrated epistemic judge & planted-fake gate)
 //   6. sva_crystallize_skill (VSC/1 zero-LLM binder induction + leave-one-out check)
 
@@ -27,7 +27,7 @@ export const MCP_TOOLS = [
     name: 'sva_seal_text',
     title: 'Seal PII, Secrets, and Prompt-Injection Vectors (EMA/1)',
     description:
-      'Redact sensitive PII and credentials into deterministic typed placeholders and scan untrusted text or token chunks for zero-width Unicode stego-injection under EMA/1. Call this before passing untrusted user input, clinical/enterprise records, or split-token streaming output across an LLM or tool boundary; do not use for signing post-execution deliverables (use sva_mint_receipt) or gating final answers (use sva_opeg_check). Executes deterministically in memory with zero network or LLM calls and fails closed on digit-squeezed egress leaks or hidden control-character injection.',
+      'Redact sensitive PII and credentials into deterministic typed placeholders and scan untrusted text or token chunks for zero-width Unicode stego-injection under EMA/1. Call this before passing untrusted user input, clinical/enterprise records, or split-token streaming output across an LLM or tool boundary; do not use for signing post-execution deliverables (use sva_mint_receipt) or gating final answers (use sva_check_opeg). Executes deterministically in memory with zero network or LLM calls and fails closed on digit-squeezed egress leaks or hidden control-character injection.',
     annotations: {
       title: 'Seal PII & Scan Prompt Injection (EMA/1)',
       readOnlyHint: true,
@@ -127,7 +127,7 @@ export const MCP_TOOLS = [
     name: 'sva_verify_receipt',
     title: 'Verify SVA-ER/1 or AER-1 Cryptographic Receipt',
     description:
-      'Verify offline Ed25519 signature validity, RFC 6962 0x00/0x01 Merkle inclusion proofs, and deliverable digest binding for an SVA-ER/1 or AER-1 v0.4 (draft-zambo-aer1-26) receipt. Call this when auditing a standalone cryptographic receipt against a caller-pinned key; do not use to mint new receipts (use sva_mint_receipt) or to enforce OPEG/1 pre-answer grounding gates (use sva_opeg_check). Executes deterministically in memory with zero network calls and fails closed on 1-byte tampering, small-order Ed25519 keys, or unpinned signers.',
+      'Verify offline Ed25519 signature validity, RFC 6962 0x00/0x01 Merkle inclusion proofs, and deliverable digest binding for an SVA-ER/1 or AER-1 v0.4 (draft-zambo-aer1-26) receipt. Call this when auditing a standalone cryptographic receipt against a caller-pinned key; do not use to mint new receipts (use sva_mint_receipt) or to enforce OPEG/1 pre-answer grounding gates (use sva_check_opeg). Executes deterministically in memory with zero network calls and fails closed on 1-byte tampering, small-order Ed25519 keys, or unpinned signers.',
     annotations: {
       title: 'Verify SVA-ER/1 or AER-1 Receipt Offline',
       readOnlyHint: true,
@@ -168,7 +168,7 @@ export const MCP_TOOLS = [
     },
   },
   {
-    name: 'sva_opeg_check',
+    name: 'sva_check_opeg',
     title: 'Enforce OPEG/1 Fail-Closed Pre-Commit Execution Gate',
     description:
       'Evaluate an OPEG/1 S0-S4 execution-grounding envelope fail-closed before committing a quantitative, security, or tool-backed agent answer. Call this as the pre-commit gate to block ungrounded DIRECT_INFERENCE claims, mutated R_san digests, or invalid receipts; for standalone receipt inspection without an OPEG/1 state envelope, use sva_verify_receipt, and for multi-agent prose review auditing, use sva_judge_audit. Runs deterministically in memory with zero external network or LLM calls.',
@@ -209,7 +209,7 @@ export const MCP_TOOLS = [
     name: 'sva_judge_audit',
     title: 'Audit Multi-Agent Claims & Calibration (SVA-JEV/1)',
     description:
-      'Audit multi-model review panels and claim-trace briefs deterministically using Wilson 95% confidence-interval calibration, author self-vote exclusion, verbatim >=12-char quote verification, planted-fake traps, and zero-LLM invented-term scanning under SVA-JEV/1. Call this when verifying open-ended architectural plans, peer-model critiques, or evidence-backed summaries; do not use for cryptographic receipt verification (use sva_verify_receipt) or numeric execution gating (use sva_opeg_check). Executes with zero LLM calls and stamps verdicts as stability-signal-not-correctness.',
+      'Audit multi-model review panels and claim-trace briefs deterministically using Wilson 95% confidence-interval calibration, author self-vote exclusion, verbatim >=12-char quote verification, planted-fake traps, and zero-LLM invented-term scanning under SVA-JEV/1. Call this when verifying open-ended architectural plans, peer-model critiques, or evidence-backed summaries; do not use for cryptographic receipt verification (use sva_verify_receipt) or numeric execution gating (use sva_check_opeg). Executes with zero LLM calls and stamps verdicts as stability-signal-not-correctness.',
     annotations: {
       title: 'Audit Epistemic Judge Envelope (SVA-JEV/1)',
       readOnlyHint: true,
@@ -365,6 +365,7 @@ function runTool(name, args = {}) {
     case 'sva_verify_receipt': {
       return verifyAnyReceipt(args.receipt, { deliverable: args.deliverable ?? null, expectedPublicKeys: args.expectedPublicKeys ?? null, allowUnpinned: args.allowUnpinned === true });
     }
+    case 'sva_check_opeg':
     case 'sva_opeg_check': {
       return evaluateOpeg1(args.envelope, { expectedPublicKeys: args.expectedPublicKeys ?? null, allowUnpinned: args.allowUnpinned === true });
     }
