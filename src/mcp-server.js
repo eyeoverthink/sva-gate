@@ -25,74 +25,217 @@ export const SERVER_INFO = {
 export const MCP_TOOLS = [
   {
     name: 'sva_seal_text',
-    description: 'Seal PII and secrets (emails, SSNs, API keys, phones) into typed placeholders with zero-leak audit and prompt-injection scan. Optionally pass chunks[] to run StreamSealGuard across token boundaries.',
+    title: 'Seal PII, Secrets, and Prompt-Injection Vectors (EMA/1)',
+    description:
+      'Redact sensitive PII and credentials into deterministic typed placeholders and scan untrusted text or token chunks for zero-width Unicode stego-injection under EMA/1. Call this before passing untrusted user input, clinical/enterprise records, or split-token streaming output across an LLM or tool boundary; do not use for signing post-execution deliverables (use sva_mint_receipt) or gating final answers (use sva_opeg_check). Executes deterministically in memory with zero network or LLM calls and fails closed on digit-squeezed egress leaks or hidden control-character injection.',
+    annotations: {
+      title: 'Seal PII & Scan Prompt Injection (EMA/1)',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {
-        text: { type: 'string', description: 'Plain text to seal before cloud egress.' },
-        chunks: { type: 'array', items: { type: 'string' }, description: 'Optional streaming token chunks to seal via StreamSealGuard.' },
+        text: {
+          type: 'string',
+          description: 'Raw untrusted input string to scan for PII, API secrets, and hidden Unicode injection characters.',
+        },
+        chunks: {
+          type: 'array',
+          items: { type: 'string', description: 'Individual token chunk to feed sequentially through StreamSealGuard.' },
+          description: 'Optional ordered token chunks for cross-boundary split-secret redaction via StreamSealGuard; omit when sealing a single complete string in text.',
+        },
+      },
+    },
+    outputSchema: {
+      type: 'object',
+      required: ['ok', 'mode', 'sealed', 'sealedText', 'audit', 'injection'],
+      properties: {
+        ok: { type: 'boolean', description: 'True when sealing completed cleanly with zero unsealed egress leaks.' },
+        mode: { type: 'string', enum: ['single', 'stream'], description: 'Sealing mode used (single string or streaming chunks).' },
+        sealed: { type: 'string', description: 'Sanitized text with secrets and PII replaced by deterministic typed placeholders.' },
+        sealedText: { type: 'string', description: 'Alias of sealed for structured-output clients expecting sealedText.' },
+        findingsCount: { type: 'integer', minimum: 0, description: 'Count of PII and secret spans detected in single-string mode.' },
+        audit: { type: 'object', description: 'Egress audit result ({ clean, leaks }) verifying zero raw secrets remain.' },
+        injection: { type: 'object', description: 'Prompt-injection and hidden-Unicode scan result ({ score, flags, suspicious }).' },
       },
     },
   },
   {
     name: 'sva_mint_receipt',
-    description: 'Mint an Ed25519-signed, RFC 6962 Merkle-proven SVA-ER/1 execution receipt and matching OPEG/1 S4_COMMIT envelope for a sanitized JSON result object (rSan).',
+    title: 'Mint Ed25519 Merkle Execution Receipt (SVA-ER/1)',
+    description:
+      'Mint an Ed25519-signed, RFC 6962 Merkle-proven cryptographic execution receipt (SVA-ER/1) and matching OPEG/1 S4_COMMIT envelope over a sanitized computation result. Call this immediately after deterministic tool or code execution produces a verified deliverable; do not use to validate an existing receipt (use sva_verify_receipt) or to redact raw PII prior to execution (use sva_seal_text). Runs offline in memory with zero external network calls; local unsynced system clocks are stamped unattested by default.',
+    annotations: {
+      title: 'Mint Signed SVA-ER/1 Execution Receipt',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       required: ['rSan'],
       properties: {
-        rSan: { type: 'object', description: 'Sanitized result object to bind cryptographically.' },
-        missionId: { type: 'string', description: 'Optional mission identifier.' },
-        agencyName: { type: 'string', description: 'Optional agency/issuer display name.' },
+        rSan: { type: 'object', description: 'Sanitized deterministic execution output payload (R_san) bound into the Merkle tree and signed.' },
+        missionId: { type: 'string', description: 'Optional mission identifier stamped in the receipt.' },
+        agencyName: { type: 'string', description: 'Optional agency or issuer display name.' },
         clockStatus: { type: 'string', enum: ['attested', 'drift', 'unattested'], description: 'Explicit clock honesty state (default: unattested).' },
-        seedHex: { type: 'string', description: 'Optional 64-hex-char Ed25519 signing seed (ephemeral key generated if omitted).' },
-        events: { type: 'array', items: { type: 'object' }, description: 'Optional execution log events to include in the Merkle tree.' },
+        seedHex: { type: 'string', description: 'Optional 64-hex-char Ed25519 signing seed; an ephemeral keypair is generated when omitted.' },
+        events: {
+          type: 'array',
+          items: { type: 'object', description: 'Execution log event committed as an RFC 6962 0x00 Merkle leaf.' },
+          description: 'Optional ordered execution log events to commit into the RFC 6962 Merkle root.',
+        },
+      },
+    },
+    outputSchema: {
+      type: 'object',
+      required: ['ok', 'receipt', 'deliverable', 'opegEnvelope', 'publicKeyHex', 'fxId'],
+      properties: {
+        ok: { type: 'boolean', description: 'True when the Ed25519 signature, Merkle root, and OPEG/1 envelope were minted cleanly.' },
+        receipt: { type: 'object', description: 'Signed SVA-ER/1 receipt containing Ed25519 signature, public key, RFC 6962 Merkle root, and clock status.' },
+        deliverable: { type: 'string', description: 'Canonicalized deliverable JSON string committed by SHA-256 digest inside the receipt.' },
+        opegEnvelope: { type: 'object', description: 'Ready-to-evaluate OPEG/1 S4_COMMIT envelope pairing the sanitized result with the minted receipt.' },
+        publicKeyHex: { type: 'string', description: '64-hex Ed25519 public key used to sign the receipt.' },
+        fxId: { type: 'string', description: 'Short deterministic key fingerprint identifier derived from publicKeyHex.' },
       },
     },
   },
   {
     name: 'sva_verify_receipt',
-    description: 'Verify an SVA-ER/1 receipt (Ed25519 + RFC 6962 Merkle + deliverable digest + RFC 3339 clock) OR an AER-1 v0.4 receipt (individual Internet-Draft draft-zambo-aer1-26) offline. AER-1 receipts carry no issuer signature and are reported as integrity_only.',
+    title: 'Verify SVA-ER/1 or AER-1 Cryptographic Receipt',
+    description:
+      'Verify offline Ed25519 signature validity, RFC 6962 0x00/0x01 Merkle inclusion proofs, and deliverable digest binding for an SVA-ER/1 or AER-1 v0.4 (draft-zambo-aer1-26) receipt. Call this when auditing a standalone cryptographic receipt against a caller-pinned key; do not use to mint new receipts (use sva_mint_receipt) or to enforce OPEG/1 pre-answer grounding gates (use sva_opeg_check). Executes deterministically in memory with zero network calls and fails closed on 1-byte tampering, small-order Ed25519 keys, or unpinned signers.',
+    annotations: {
+      title: 'Verify SVA-ER/1 or AER-1 Receipt Offline',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       required: ['receipt'],
       properties: {
-        receipt: { type: 'object', description: 'SVA-ER/1 or AER-1 v0.4 receipt JSON object.' },
-        deliverable: { description: 'Optional deliverable string or JSON object to verify against deliverableSha256 (SVA-ER/1) or the outputs (AER-1).' },
-        expectedPublicKeys: { type: 'array', items: { type: 'string' }, description: 'Hex Ed25519 key(s) allowed to have signed. Without them an intact receipt is reported as integrity_only (ok: false), because anyone can mint an intact receipt with their own key.' },
-        allowUnpinned: { type: 'boolean', description: 'Accept any signer (1.x behaviour). For demos and migration only; the result says trust: unpinned.' },
+        receipt: { type: 'object', description: 'Parsed SVA-ER/1 or AER-1 v0.4 receipt JSON object.' },
+        deliverable: { description: 'Optional deliverable string or JSON object to verify against deliverableSha256 (SVA-ER/1) or outputs (AER-1).' },
+        expectedPublicKeys: {
+          type: 'array',
+          items: { type: 'string', description: 'Trusted 64-hex Ed25519 public key.' },
+          description: 'Hex Ed25519 public key(s) allowed to have signed; without them an intact receipt returns integrity_only (ok: false).',
+        },
+        allowUnpinned: { type: 'boolean', description: 'Accept any valid non-small-order signer (1.x compatibility for demos and migration only).' },
+      },
+    },
+    outputSchema: {
+      type: 'object',
+      required: ['ok', 'outcome'],
+      properties: {
+        ok: { type: 'boolean', description: 'True only when cryptographic signature, Merkle proof, deliverable digest, and pinned signer trust all pass.' },
+        outcome: {
+          type: 'string',
+          enum: ['verified', 'verification_failed', 'rejected_malformed', 'integrity_only', 'untrusted_signer'],
+          description: 'Exact deterministic verification outcome code.',
+        },
+        deliverable: { type: 'string', description: 'Deliverable hash check status (verified, not_checked, or verification_failed).' },
+        clock: { type: 'string', description: 'Clock honesty status (attested, drift, unattested, or verification_failed).' },
+        trust: { type: 'string', description: 'Signer trust classification (pinned, unpinned, unsigned, or rejected).' },
+        reason: { type: 'string', description: 'Diagnostic explanation when verification fails or is held at integrity_only.' },
       },
     },
   },
   {
     name: 'sva_opeg_check',
-    description: 'Evaluate an OPEG/1 S4_COMMIT gate envelope fail-closed. Blocks DIRECT_INFERENCE, tampered rSan payloads, and invalid SVA-ER/1 or AER-1 v0.4 receipts.',
+    title: 'Enforce OPEG/1 Fail-Closed Pre-Commit Execution Gate',
+    description:
+      'Evaluate an OPEG/1 S0-S4 execution-grounding envelope fail-closed before committing a quantitative, security, or tool-backed agent answer. Call this as the pre-commit gate to block ungrounded DIRECT_INFERENCE claims, mutated R_san digests, or invalid receipts; for standalone receipt inspection without an OPEG/1 state envelope, use sva_verify_receipt, and for multi-agent prose review auditing, use sva_judge_audit. Runs deterministically in memory with zero external network or LLM calls.',
+    annotations: {
+      title: 'Evaluate OPEG/1 Pre-Commit Gate',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       required: ['envelope'],
       properties: {
-        envelope: { type: 'object', description: 'OPEG/1 S4_COMMIT envelope JSON object.' },
-        expectedPublicKeys: { type: 'array', items: { type: 'string' }, description: 'Hex Ed25519 key(s) allowed to have signed. Without them an intact receipt is reported as integrity_only (ok: false), because anyone can mint an intact receipt with their own key.' },
-        allowUnpinned: { type: 'boolean', description: 'Accept any signer (1.x behaviour). For demos and migration only; the result says trust: unpinned.' },
+        envelope: { type: 'object', description: 'OPEG/1 S4_COMMIT envelope JSON object with execution mode, sanitized R_san payload, and attached receipt.' },
+        expectedPublicKeys: {
+          type: 'array',
+          items: { type: 'string', description: 'Trusted 64-hex Ed25519 public key.' },
+          description: 'Hex Ed25519 public key(s) allowed to have signed the embedded receipt.',
+        },
+        allowUnpinned: { type: 'boolean', description: 'Accept any valid non-small-order signer (demos and 1.x migration only).' },
+      },
+    },
+    outputSchema: {
+      type: 'object',
+      required: ['ok', 'gate', 'receiptFormat'],
+      properties: {
+        ok: { type: 'boolean', description: 'True only when the envelope reaches S4_COMMIT with a verified cryptographic receipt and intact R_san digest.' },
+        gate: { type: 'string', enum: ['pass', 'blocked', 'integrity_only'], description: 'Fail-closed OPEG/1 gate decision.' },
+        receiptFormat: { type: 'string', description: 'Detected embedded receipt format (sva-er/1, aer-1, or none).' },
+        reason: { type: 'string', description: 'Exact rejection or pass reason.' },
+        receiptOutcome: { description: 'Underlying receipt verification result object or null.' },
       },
     },
   },
   {
     name: 'sva_judge_audit',
-    description: 'Evaluate an SVA-JEV/1 epistemic judge envelope (calibration Wilson 95% CI, independent JEV vote with author self-vote exclusion, verbatim >=12-char quote check, or planted-fake + zero-LLM new_terms claim trace).',
+    title: 'Audit Multi-Agent Claims & Calibration (SVA-JEV/1)',
+    description:
+      'Audit multi-model review panels and claim-trace briefs deterministically using Wilson 95% confidence-interval calibration, author self-vote exclusion, verbatim >=12-char quote verification, planted-fake traps, and zero-LLM invented-term scanning under SVA-JEV/1. Call this when verifying open-ended architectural plans, peer-model critiques, or evidence-backed summaries; do not use for cryptographic receipt verification (use sva_verify_receipt) or numeric execution gating (use sva_opeg_check). Executes with zero LLM calls and stamps verdicts as stability-signal-not-correctness.',
+    annotations: {
+      title: 'Audit Epistemic Judge Envelope (SVA-JEV/1)',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       required: ['envelope'],
       properties: {
-        envelope: { type: 'object', description: 'SVA-JEV/1 envelope with spec="sva-jev/1", semantics="stability-signal-not-correctness", and mode.' },
+        envelope: {
+          type: 'object',
+          description: 'SVA-JEV/1 evaluation envelope with spec="sva-jev/1", semantics="stability-signal-not-correctness", and mode (calibration, jev_vote, quote_check, or claim_trace).',
+        },
+      },
+    },
+    outputSchema: {
+      type: 'object',
+      required: ['ok', 'mode'],
+      properties: {
+        ok: { type: 'boolean', description: 'True only when all SVA-JEV/1 rules for the selected mode pass.' },
+        mode: { type: 'string', description: 'Evaluated SVA-JEV/1 audit mode.' },
+        reason: { type: 'string', description: 'Exact rejection diagnostic when ok is false.' },
       },
     },
   },
   {
     name: 'sva_crystallize_skill',
-    description: 'Induce a zero-LLM deterministic parameter binder from positive/negative examples, check leave-one-out accuracy, and optionally test binding against a new task string.',
+    title: 'Induce Zero-LLM Deterministic Parameter Binder (VSC/1)',
+    description:
+      'Induce a deterministic, zero-LLM parameter extraction binder from solved task examples, validate it via leave-one-out cross-check, and optionally test binding against a novel task string under VSC/1. Call this when compiling repeated structured agent tasks into a fast, zero-token deterministic function; do not use on unstructured prose or post-execution receipt signing (use sva_mint_receipt). Runs purely in memory with zero model invocations and refuses unseen quantity/negation words and ambiguous rules.',
+    annotations: {
+      title: 'Crystallize Zero-LLM Skill Binder (VSC/1)',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       required: ['examples'],
       properties: {
         examples: {
@@ -101,23 +244,50 @@ export const MCP_TOOLS = [
             type: 'object',
             required: ['task', 'input'],
             properties: {
-              task: { type: 'string' },
-              input: { type: 'object' },
+              task: { type: 'string', description: 'Natural-language task prompt from a solved run.' },
+              input: { type: 'object', description: 'Verified structured parameter map for this task.' },
             },
+            description: 'Solved positive { task, input } training example.',
           },
-          description: 'Array of solved positive { task, input } examples.',
+          description: 'Array of solved positive { task, input } examples sharing a repeatable pattern.',
         },
         negatives: {
           type: 'array',
-          items: { type: 'object', properties: { task: { type: 'string' } } },
+          items: {
+            type: 'object',
+            properties: { task: { type: 'string', description: 'Near-miss prompt that must be rejected.' } },
+            description: 'Refused near-miss { task } counter-example.',
+          },
           description: 'Optional refused near-miss { task } counter-examples.',
         },
         skill: { type: 'object', description: 'Optional skill schema with params.properties metadata.' },
-        testTask: { type: 'string', description: 'Optional novel task string to test binder extraction and near-miss rejection.' },
+        testTask: { type: 'string', description: 'Optional novel task string to test binder extraction and near-miss refusal diagnostics.' },
+      },
+    },
+    outputSchema: {
+      type: 'object',
+      required: ['ok', 'induced', 'leaveOneOut'],
+      properties: {
+        ok: { type: 'boolean', description: 'True when a binder was induced and achieved 100% leave-one-out accuracy.' },
+        induced: { type: 'boolean', description: 'Whether a deterministic binder spec was induced.' },
+        error: { description: 'Induction failure message or null.' },
+        leaveOneOut: { type: 'object', description: 'Leave-one-out cross-validation summary ({ passed, total, ok }).' },
+        spec: { description: 'Induced deterministic binder specification object or null.' },
+        testResult: { type: 'object', description: 'Optional binding and refusal diagnostic for testTask.' },
       },
     },
   },
 ];
+
+export const SVA_GATE_TOOLS = MCP_TOOLS;
+
+export function formatMcpToolResult(resultPayload, isError = false) {
+  return {
+    isError,
+    structuredContent: resultPayload,
+    content: [{ type: 'text', text: JSON.stringify(resultPayload, null, 2) }],
+  };
+}
 
 function runTool(name, args = {}) {
   switch (name) {
@@ -126,10 +296,13 @@ function runTool(name, args = {}) {
         const sg = new StreamSealGuard();
         const sealed = args.chunks.map((c) => sg.push(String(c))).join('') + sg.flush();
         const fullRaw = args.chunks.map(String).join('');
+        const audit = sg.session.audit(sealed);
         return {
+          ok: audit.clean,
           mode: 'stream',
           sealed,
-          audit: sg.session.audit(sealed),
+          sealedText: sealed,
+          audit,
           injection: scanInjection(fullRaw),
         };
       }
@@ -137,23 +310,29 @@ function runTool(name, args = {}) {
       const findings = detect(text);
       const session = new SealSession();
       const sealed = session.apply(text, findings);
+      const audit = session.audit(sealed);
       return {
+        ok: audit.clean,
         mode: 'single',
         sealed,
+        sealedText: sealed,
         findingsCount: findings.length,
-        audit: session.audit(sealed),
+        audit,
         injection: scanInjection(text),
       };
     }
     case 'sva_mint_receipt': {
-      return mintSvaEr1({
-        rSan: args.rSan,
-        missionId: args.missionId,
-        agencyName: args.agencyName,
-        clockStatus: args.clockStatus || 'unattested',
-        seedHex: args.seedHex || null,
-        events: Array.isArray(args.events) ? args.events : [],
-      });
+      return {
+        ok: true,
+        ...mintSvaEr1({
+          rSan: args.rSan,
+          missionId: args.missionId,
+          agencyName: args.agencyName,
+          clockStatus: args.clockStatus || 'unattested',
+          seedHex: args.seedHex || null,
+          events: Array.isArray(args.events) ? args.events : [],
+        }),
+      };
     }
     case 'sva_verify_receipt': {
       return verifyAnyReceipt(args.receipt, { deliverable: args.deliverable ?? null, expectedPublicKeys: args.expectedPublicKeys ?? null, allowUnpinned: args.allowUnpinned === true });
@@ -176,7 +355,7 @@ function runTool(name, args = {}) {
       const looRows = spec ? leaveOneOut(pos, neg, skill) : [];
       const looPassed = looRows.filter((r) => r.ok).length;
       const loo = { passed: looPassed, total: looRows.length, ok: looRows.length > 0 && looPassed === looRows.length };
-      const out = { induced: Boolean(spec), error: induced?.error ?? null, leaveOneOut: loo, spec };
+      const out = { ok: Boolean(spec && loo.ok), induced: Boolean(spec), error: induced?.error ?? null, leaveOneOut: loo, spec };
       if (spec && typeof args.testTask === 'string') {
         const { input: bound, refused, detail } = explainApply(spec, args.testTask);
         const novel = novelWording(pos, args.testTask);
@@ -230,11 +409,7 @@ export function createMcpHandler() {
         return {
           jsonrpc: '2.0',
           id,
-          result: {
-            content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
-            structuredContent: data,
-            isError: false,
-          },
+          result: formatMcpToolResult(data, false),
         };
       }
       return { jsonrpc: '2.0', id, error: { code: -32601, message: `Method not found: ${method}` } };
