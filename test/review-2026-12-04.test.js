@@ -82,3 +82,40 @@ test('README heading and MCP serverInfo match package.json version', () => {
   assert.equal(SERVER_INFO.version, PKG.version);
   assert.ok(!/IETF `?draft-zambo/.test(readme), 'AER-1 is an individual draft, not an IETF document');
 });
+
+test('truncated/test ghp_ tokens (24 chars) seal in single & stream modes and audit fails closed independently', () => {
+  const shortPat = 'ghp_9fQ2aBcDeFgHiJkL5w8y';
+  assert.equal(shortPat.length, 24);
+  const handle = createMcpHandler();
+
+  const singleRes = handle({
+    jsonrpc: '2.0',
+    id: 10,
+    method: 'tools/call',
+    params: { name: 'sva_seal_text', arguments: { text: `token ${shortPat} ok` } },
+  });
+  const singleOut = JSON.parse(singleRes.result.content[0].text);
+  assert.equal(singleOut.ok, true);
+  assert.equal(singleOut.findingsCount, 1);
+  assert.ok(!singleOut.sealed.includes('ghp_'));
+  assert.ok(singleOut.sealed.includes('⟦SECRET_1⟧'));
+  assert.equal(singleOut.audit.clean, true);
+
+  const streamRes = handle({
+    jsonrpc: '2.0',
+    id: 11,
+    method: 'tools/call',
+    params: { name: 'sva_seal_text', arguments: { chunks: ['tok gh', 'p_9fQ2aBcDeF', 'gHiJkL5w8y ok'] } },
+  });
+  const streamOut = JSON.parse(streamRes.result.content[0].text);
+  assert.equal(streamOut.ok, true);
+  assert.ok(!streamOut.sealed.includes('ghp_'));
+  assert.ok(streamOut.sealed.includes('⟦SECRET_1⟧'));
+  assert.equal(streamOut.audit.clean, true);
+
+  // Independent fail-closed egress check even on a fresh session that sealed nothing
+  const emptySession = new SealSession();
+  const auditRes = emptySession.audit('leaked ghp_1234567890 here');
+  assert.equal(auditRes.clean, false);
+  assert.ok(auditRes.leaks.includes('SECRET'));
+});

@@ -16,7 +16,7 @@ function luhn(digits) {
 
 const DETECTORS = [
   ['SECRET', /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g],
-  ['SECRET', /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{20,}\b|\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b|\bgh[pousr]_[A-Za-z0-9]{30,}\b|\bgithub_pat_[A-Za-z0-9_]{30,}\b|\bhf_[A-Za-z0-9]{30,}\b|\bAIza[0-9A-Za-z_-]{30,}\b|\bxox[abpr]-[A-Za-z0-9-]{10,}\b|\bAKIA[0-9A-Z]{16}\b/g],
+  ['SECRET', /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{12,}\b|\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{12,}\b|\bgh[pousr]_[A-Za-z0-9_]{12,}\b|\bgithub_pat_[A-Za-z0-9_]{12,}\b|\bhf_[A-Za-z0-9]{12,}\b|\bAIza[0-9A-Za-z_-]{16,}\b|\bxox[abpr]-[A-Za-z0-9-]{10,}\b|\bAKIA[0-9A-Z]{12,}\b/g],
   // Bearer credentials: only the token after the scheme is sealed. Bounded whitespace keeps it linear.
   ['SECRET', /(?<=\bBearer[ \t]{1,4})[A-Za-z0-9._~+/=-]{16,}/g],
   ['SECRET', /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g],
@@ -77,6 +77,8 @@ export function detect(text, { terms = [] } = {}) {
 
 const digitsOnly = (v) => v.replace(/\D/g, '');
 const squeezeDigits = (s) => s.replace(/(?<=\d)[\s.\-()]+(?=\d)/g, '');
+// Independent fail-closed egress check for high-confidence secret prefixes (catches truncated/test tokens even if bypassed).
+const RESIDUAL_SECRET_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk|pk|rk)-[A-Za-z0-9_-]{10,}\b|\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}\b|\bgh[pousr]_[A-Za-z0-9_]{8,}\b|\bgithub_pat_[A-Za-z0-9_]{8,}\b|\bhf_[A-Za-z0-9]{10,}\b|\bAIza[0-9A-Za-z_-]{12,}\b|\bxox[abpr]-[A-Za-z0-9-]{8,}\b|\bAKIA[0-9A-Z]{10,}\b/;
 
 export class SealSession {
   constructor() { this.byValue = new Map(); this.byPlaceholder = new Map(); this.counts = {}; }
@@ -142,6 +144,7 @@ export class SealSession {
       const d = digitsOnly(value);
       if (d.length >= 7 && (squeezed.includes(d) || (d.length > 10 && squeezed.includes(d.slice(-10))))) leaks.push(type);
     }
+    if (RESIDUAL_SECRET_RE.test(p)) leaks.push('SECRET');
     return { clean: leaks.length === 0, leaks };
   }
 }
