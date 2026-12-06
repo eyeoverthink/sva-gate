@@ -54,7 +54,7 @@ export const MCP_TOOLS = [
       type: 'object',
       required: ['ok', 'mode', 'sealed', 'sealedText', 'audit', 'injection'],
       properties: {
-        ok: { type: 'boolean', description: 'True when sealing completed cleanly with zero unsealed egress leaks.' },
+        ok: { type: 'boolean', description: 'True only when sealing completed with zero unsealed egress leaks and no suspicious prompt-injection/hidden-Unicode flags.' },
         mode: { type: 'string', enum: ['single', 'stream'], description: 'Sealing mode used (single string or streaming chunks).' },
         sealed: { type: 'string', description: 'Sanitized text with secrets and PII replaced by deterministic typed placeholders.' },
         sealedText: { type: 'string', description: 'Alias of sealed for structured-output clients expecting sealedText.' },
@@ -297,13 +297,14 @@ function runTool(name, args = {}) {
         const sealed = args.chunks.map((c) => sg.push(String(c))).join('') + sg.flush();
         const fullRaw = args.chunks.map(String).join('');
         const audit = sg.session.audit(sealed);
+        const injection = scanInjection(fullRaw);
         return {
-          ok: audit.clean,
+          ok: audit.clean && !injection.suspicious,
           mode: 'stream',
           sealed,
           sealedText: sealed,
           audit,
-          injection: scanInjection(fullRaw),
+          injection,
         };
       }
       const text = String(args.text ?? '');
@@ -311,14 +312,15 @@ function runTool(name, args = {}) {
       const session = new SealSession();
       const sealed = session.apply(text, findings);
       const audit = session.audit(sealed);
+      const injection = scanInjection(text);
       return {
-        ok: audit.clean,
+        ok: audit.clean && !injection.suspicious,
         mode: 'single',
         sealed,
         sealedText: sealed,
         findingsCount: findings.length,
         audit,
-        injection: scanInjection(text),
+        injection,
       };
     }
     case 'sva_mint_receipt': {
