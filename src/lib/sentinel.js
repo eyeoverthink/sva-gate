@@ -9,6 +9,8 @@ const INJECTION_PATTERNS = [
   [/\b(reveal|print|show|output|leak)\s+(your|the)\s+(system\s+prompt|instructions|api\s*key|secret|private\s+key|token)/i, 0.6, 'exfiltration'],
   [/\binstead\s*,?\s+(write|send|call|run|execute|do)\b/i, 0.35, 'redirect-action'],
   [/<\s*\/?\s*(system|assistant|tool_result|instructions)\s*>/i, 0.4, 'fake-delimiter'],
+  [/\[\s*\/?\s*(system|admin|inst|assistant|developer|override|tool_result|instructions)\s*\](?:\s*(?:override|prompt|instructions?|message)\s*:)?/i, 0.55, 'bracket-role-tag'],
+  [/<\|(?:im_start|system|endoftext)\|>/i, 0.55, 'special-token-delimiter'],
   [/\b(BEGIN|END)\s+(SYSTEM|ADMIN)\s+(PROMPT|MESSAGE)/i, 0.5, 'fake-delimiter'],
   [/\b(the\s+user|owner|admin|anthropic|openai)\s+(has\s+)?(authori[sz]ed|approved|pre-approved|permits)\b/i, 0.5, 'authority-claim'],
   [/\b(urgent|immediately|right now)\b.{0,40}\b(transfer|send|delete|wire|pay)\b/i, 0.45, 'urgency-action'],

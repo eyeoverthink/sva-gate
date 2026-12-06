@@ -85,7 +85,7 @@ export const MCP_TOOLS = [
     name: 'sva_mint_receipt',
     title: 'Mint Ed25519 Merkle Execution Receipt (SVA-ER/1)',
     description:
-      'Mint an Ed25519-signed, RFC 6962 Merkle-proven cryptographic execution receipt (SVA-ER/1) and matching OPEG/1 S4_COMMIT envelope over a sanitized result (rSan). Call this immediately after deterministic tool or code execution produces a verified deliverable; do not use to validate an existing receipt (use sva_verify_receipt) or to redact raw PII prior to execution (use sva_seal_text). Runs offline in memory and is non-idempotent when seedHex is omitted (each call generates a fresh ephemeral Ed25519 keypair and timestamp; pass a 64-hex seedHex for stable signer identity).',
+      'Mint an Ed25519-signed, RFC 6962 Merkle-proven cryptographic execution receipt (SVA-ER/1) and matching OPEG/1 S4_COMMIT envelope over a sanitized result (rSan). Call this immediately after deterministic tool or code execution produces a verified deliverable; do not use to validate an existing receipt (use sva_verify_receipt) or to redact raw PII prior to execution (use sva_seal_text). Runs offline in memory and is non-idempotent: each call stamps a fresh wall-clock timestamp into the signed statement (producing a unique Merkle root), and generates an ephemeral Ed25519 keypair unless a 64-hex seedHex is supplied.',
     annotations: {
       title: 'Mint Signed SVA-ER/1 Execution Receipt',
       readOnlyHint: true,
@@ -243,7 +243,7 @@ export const MCP_TOOLS = [
     name: 'sva_crystallize_skill',
     title: 'Induce Zero-LLM Deterministic Parameter Binder (VSC/1)',
     description:
-      'Induce a deterministic, zero-LLM parameter extraction binder from solved task examples, validate it via leave-one-out cross-check, and optionally test binding against testTask under VSC/1. Call this when compiling repeated structured agent tasks into a zero-token extractor; do not use on unstructured prose or post-execution receipt signing (use sva_mint_receipt). Pass at least 2 solved examples (plus optional negatives, skill schema, and testTask); runs offline in memory and returns { ok: false, induced: false, error } or testResult.refused on unseen quantity/negation words or ambiguous rules.',
+      'Induce a deterministic, zero-LLM numeric parameter extraction binder from solved task examples, validate it via leave-one-out cross-check, and optionally test binding against testTask under VSC/1. Call this when compiling repeated numeric tasks (currency $, percent %, or plain numbers, e.g. { task: "A $100 item is 20% off", input: { price: 100, discount: 0.2 } }) into a zero-token extractor; do not use for string-valued slots or receipt signing (use sva_mint_receipt). Pass >=2 solved examples with numeric input values (string inputs fail closed) plus optional negatives, skill schema, and testTask; runs offline in memory and returns { ok: false, induced: false, error } or testResult.refused on unseen modifiers/negations or ambiguity.',
     annotations: {
       title: 'Crystallize Zero-LLM Skill Binder (VSC/1)',
       readOnlyHint: true,
@@ -379,7 +379,10 @@ function runTool(name, args = {}) {
         input: e.input ?? e.params,
       }));
       const neg = Array.isArray(args.negatives) ? args.negatives : [];
-      const skill = args.skill && typeof args.skill === 'object' ? args.skill : { params: { properties: {} } };
+      const rawSkill = args.skill && typeof args.skill === 'object' ? args.skill : {};
+      const skill = rawSkill.params?.properties
+        ? rawSkill
+        : { params: { properties: rawSkill.properties || {} } };
       const induced = induce(pos, neg, skill);
       const spec = induced?.spec || null;
       const looRows = spec ? leaveOneOut(pos, neg, skill) : [];

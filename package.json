@@ -1,6 +1,6 @@
 {
   "name": "@eyeoverthink/sva-gate",
-  "version": "2.2.3",
+  "version": "2.2.4",
   "mcpName": "io.github.eyeoverthink/sva-gate",
   "type": "module",
   "description": "Zero-dependency 3-layer verification SDK, CLI, and stdio MCP server for AI agents: SVA-ER/1 & AER-1 (draft-zambo-aer1) receipts, OPEG/1 execution gates, StreamSealGuard split-token privacy membrane, SVA-JEV/1 rule-based judge checks, and zero-LLM skill crystallization.",

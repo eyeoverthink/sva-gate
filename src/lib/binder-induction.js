@@ -86,7 +86,11 @@ export function induce(pos, neg, skill) {
   const alternatives = {};
   for (const key of keys) {
     const p = props[key] || {};
-    const scales = declaresDecimal(p) ? [0.01, 1] : [1];
+    const looksDecimalPercent =
+      !declaresDecimal(p) &&
+      toks.every((t) => t.some((x) => x.kind === 'percent')) &&
+      pos.every((e) => typeof e.input[key] === 'number' && e.input[key] > 0 && e.input[key] < 1);
+    const scales = (declaresDecimal(p) || looksDecimalPercent) ? [0.01, 1] : [1];
     const cands = [];
     for (const kind of [...KINDS, 'any']) for (const scale of scales) {
       if (p.type === 'array' || Array.isArray(pos[0].input[key])) cands.push({ kind, all: true, scale });

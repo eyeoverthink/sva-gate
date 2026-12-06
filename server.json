@@ -6,12 +6,12 @@
     "url": "https://github.com/eyeoverthink/sva-gate",
     "source": "github"
   },
-  "version": "2.2.3",
+  "version": "2.2.4",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@eyeoverthink/sva-gate",
-      "version": "2.2.3",
+      "version": "2.2.4",
       "transport": {
         "type": "stdio"
       }
