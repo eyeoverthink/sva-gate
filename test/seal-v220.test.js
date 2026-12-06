@@ -66,3 +66,34 @@ test("v2.2.0 MCP sva_seal_text returns strict verdict (ALLOW | QUARANTINE | BLOC
   assert.equal(quarOut.verdict, "QUARANTINE");
   assert.equal(quarOut.injection.suspicious, true);
 });
+
+test("v2.2.2 seals DOB, MRN, and hyphenated bank account as ID (not PHONE) with independent canaries", () => {
+  const handle = createMcpHandler();
+  const res = handle({
+    jsonrpc: "2.0",
+    id: 203,
+    method: "tools/call",
+    params: {
+      name: "sva_seal_text",
+      arguments: {
+        text: "Patient Jane Doe (DOB 03/14/1979, MRN 88213-XY) called from 555-867-5309 about bank account 4471-0092-3318"
+      }
+    }
+  });
+  const out = JSON.parse(res.result.content[0].text);
+  assert.equal(out.ok, true);
+  assert.equal(out.verdict, "ALLOW");
+  assert.equal(out.audit.clean, true);
+  assert.ok(out.sealed.includes("DOB ⟦DOB_1⟧"), out.sealed);
+  assert.ok(out.sealed.includes("MRN ⟦MRN_1⟧"), out.sealed);
+  assert.ok(out.sealed.includes("bank account ⟦ID_1⟧"), out.sealed);
+  assert.ok(out.sealed.includes("⟦PHONE_1⟧"), out.sealed);
+  assert.ok(!out.sealed.includes("03/14/1979"));
+  assert.ok(!out.sealed.includes("88213-XY"));
+  assert.ok(!out.sealed.includes("4471-0092-3318"));
+
+  const canaryCheck = auditSealedOutput("unsealed DOB 03/14/1979 and MRN 88213-XY");
+  assert.equal(canaryCheck.clean, false);
+  assert.ok(canaryCheck.leaks.includes("leaked_dob"));
+  assert.ok(canaryCheck.leaks.includes("leaked_mrn"));
+});

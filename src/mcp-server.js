@@ -224,7 +224,8 @@ export const MCP_TOOLS = [
       properties: {
         envelope: {
           type: 'object',
-          description: 'SVA-JEV/1 evaluation envelope with spec="sva-jev/1", semantics="stability-signal-not-correctness", and mode (calibration, jev_vote, quote_check, or claim_trace).',
+          description:
+            'SVA-JEV/1 evaluation envelope. Required on all modes: spec="sva-jev/1", semantics="stability-signal-not-correctness", and mode ("calibration" | "vote" | "quote_check" | "claim_trace"). Mode fields: (1) calibration: { answered, total, right, realFound, realTotal } (all integers); (2) vote: { author: string, ballots: Record<voterId, "decide"|"noise"|"settled">, declaredDecision: "settled"|"escalate_human" }; (3) quote_check: { document: string, verdicts: Array<{ id: string, met: boolean, quote?: string }>, declaredMetCount: integer }; (4) claim_trace: { ledgerTexts: string[], briefText: string, plantedFakes: Array<{ id: string, verdict: "supported"|"unsupported"|"contradicted" }>, allowNewTerms?: boolean }.',
         },
       },
     },

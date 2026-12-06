@@ -29,12 +29,14 @@ const DETECTORS = [
   ['IBAN', /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,4})?\b/g],
   ['CARD', /\b(?:\d[ -]?){12,18}\d\b/g],
   ['SSN', /\b\d{3}-\d{2}-\d{4}\b/g],
+  ['DOB', /(?<=\b(?:DOB|date\s+of\s+birth|born(?:\s+on)?)\s{0,6}[:=]?\s{0,6})(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2})\b/gi],
+  ['MRN', /(?<=\b(?:MRN|medical\s+record(?:\s+(?:no\.?|number|#|id))?)\s{0,6}[:=#]?\s{0,6})[A-Z0-9][A-Z0-9-]{3,24}\b/gi],
+  ['ID', /(?<=\b(?:account|acct|routing|patient|customer|member|policy|case|invoice)\s{0,8}(?:no\.?|number|#|id)?\s{0,8}[:#]?\s{0,8})\d[\d -]{3,22}\d\b/gi],
+  ['ID', /\b[A-Z]{2,5}-\d{5,}\b/g],
   ['PHONE', /(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?|\b\d{2,4}[\s.-])\d{3,4}[\s.-]\d{3,4}\b/g],
   ['IP', /\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g],
   ['PERSON', /\b(?:Dr|Mr|Mrs|Ms|Mx|Prof|Sr|Sra|Herr|Frau)\.?\s+[A-Z][a-z'’-]+(?:\s+[A-Z][a-z'’-]+){0,2}/g],
   ['ADDRESS', /\b\d{1,6}\s+(?:[A-Z][a-z]+\s+){1,4}(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Way|Court|Ct|Place|Pl|Terrace|Parkway|Pkwy|Highway|Hwy)\b\.?(?:,\s*[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)?/g],
-  ['ID', /\b[A-Z]{2,5}-\d{5,}\b/g],
-  ['ID', /(?<=\b(?:account|acct|patient|customer|member|policy|case|invoice)\s{0,8}(?:no\.?|number|#|id)?\s{0,8}[:#]?\s{0,8})\d{5,}\b/gi],
 ];
 
 const VALIDATE = {

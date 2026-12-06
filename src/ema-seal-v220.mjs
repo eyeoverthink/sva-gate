@@ -48,6 +48,21 @@ export const PRIMARY_REDACTION_RULES = [
     regex: /\b\d{3}-\d{2}-\d{4}\b/g
   },
   {
+    type: "DOB",
+    label: "date_of_birth",
+    regex: /(?<=\b(?:DOB|date\s+of\s+birth|born(?:\s+on)?)\s{0,6}[:=]?\s{0,6})(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2})\b/gi
+  },
+  {
+    type: "MRN",
+    label: "medical_record_number",
+    regex: /(?<=\b(?:MRN|medical\s+record(?:\s+(?:no\.?|number|#|id))?)\s{0,6}[:=#]?\s{0,6})[A-Z0-9][A-Z0-9-]{3,24}\b/gi
+  },
+  {
+    type: "ID",
+    label: "account_or_record_id",
+    regex: /(?<=\b(?:account|acct|routing|patient|customer|member|policy|case|invoice)\s{0,8}(?:no\.?|number|#|id)?\s{0,8}[:#]?\s{0,8})\d[\d -]{3,22}\d\b/gi
+  },
+  {
     type: "EMAIL",
     label: "email_address",
     regex: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}\b/g
@@ -66,7 +81,9 @@ const INDEPENDENT_CANARY_PATTERNS = [
   { code: "leaked_aws_akia", regex: /\b(?:AKIA|ASIA)[0-9A-Z]{8,}/g },
   { code: "leaked_slack_prefix", regex: /\bxox[baprs]-[A-Za-z0-9-]{4,}/g },
   { code: "leaked_private_key_header", regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/g },
-  { code: "digit_squeezed_ssn_or_card", regex: /\b\d{3}-\d{2}-\d{4}\b|\b(?:\d{4}-){3}\d{4}\b/g }
+  { code: "digit_squeezed_ssn_or_card", regex: /\b\d{3}-\d{2}-\d{4}\b|\b(?:\d{4}-){3}\d{4}\b/g },
+  { code: "leaked_dob", regex: /\b(?:DOB|date\s+of\s+birth)\s{0,6}[:=]?\s{0,6}(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2})\b/gi },
+  { code: "leaked_mrn", regex: /\b(?:MRN|medical\s+record(?:\s+(?:no\.?|number|#|id))?)\s{0,6}[:=#]?\s{0,6}[A-Z0-9][A-Z0-9-]{3,24}\b/gi }
 ];
 
 // Hidden Unicode stego & bidi control characters (U+200B..U+200F, U+202A..U+202E, U+2060..U+2069, U+FEFF, Tags U+E0000..U+E007F)

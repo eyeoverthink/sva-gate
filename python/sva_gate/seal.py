@@ -37,6 +37,21 @@ PRIMARY_REDACTION_RULES: List[Tuple[str, str, re.Pattern[str]]] = [
     ),
     ("CARD", "payment_card", re.compile(r"\b(?:\d{4}[- ]?){3}\d{4}\b")),
     ("SSN", "us_ssn", re.compile(r"\b\d{3}-\d{2}-\d{4}\b")),
+    (
+        "DOB",
+        "date_of_birth",
+        re.compile(r"\b((?:DOB|date\s+of\s+birth)\s{0,6}[:=]?\s{0,6})(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2})\b", re.I),
+    ),
+    (
+        "MRN",
+        "medical_record_number",
+        re.compile(r"\b((?:MRN|medical\s+record(?:\s+(?:no\.?|number|#|id))?)\s{0,6}[:=#]?\s{0,6})([A-Z0-9][A-Z0-9-]{3,24})\b", re.I),
+    ),
+    (
+        "ID",
+        "account_or_record_id",
+        re.compile(r"\b((?:account|acct|routing|patient|customer|member|policy|case|invoice)\s{0,8}(?:no\.?|number|#|id)?\s{0,8}[:#]?\s{0,8})(\d[\d -]{3,22}\d)\b", re.I),
+    ),
     ("EMAIL", "email_address", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}\b")),
     (
         "PHONE",
@@ -52,6 +67,8 @@ INDEPENDENT_CANARY_PATTERNS: List[Tuple[str, re.Pattern[str]]] = [
     ("leaked_slack_prefix", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{4,}")),
     ("leaked_private_key_header", re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")),
     ("digit_squeezed_ssn_or_card", re.compile(r"\b\d{3}-\d{2}-\d{4}\b|\b(?:\d{4}-){3}\d{4}\b")),
+    ("leaked_dob", re.compile(r"\b(?:DOB|date\s+of\s+birth)\s{0,6}[:=]?\s{0,6}(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2})\b", re.I)),
+    ("leaked_mrn", re.compile(r"\b(?:MRN|medical\s+record(?:\s+(?:no\.?|number|#|id))?)\s{0,6}[:=#]?\s{0,6}[A-Z0-9][A-Z0-9-]{3,24}\b", re.I)),
 ]
 
 HIDDEN_UNICODE_RE = re.compile(
@@ -139,6 +156,10 @@ class StreamSealGuard:
                     full = m.group(0)
                     return full[: len(full) - len(secret_val)] + tok
                 out = rx.sub(_repl_pw, out)
+            elif label in ("date_of_birth", "medical_record_number", "account_or_record_id"):
+                def _repl_prefixed(m: re.Match[str]) -> str:
+                    return m.group(1) + self._mint_placeholder(pii_type, m.group(2), label)
+                out = rx.sub(_repl_prefixed, out)
             else:
                 out = rx.sub(lambda m: self._mint_placeholder(pii_type, m.group(0), label), out)
         return out
