@@ -1,7 +1,9 @@
-# `@eyeoverthink/sva-gate` (`v2.1.1`)
+# `@eyeoverthink/sva-gate` (`v2.1.2`)
 
 [![CI: Node + MCP + Python](https://github.com/eyeoverthink/sva-gate/actions/workflows/ci.yml/badge.svg)](https://github.com/eyeoverthink/sva-gate/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/@eyeoverthink/sva-gate.svg)](https://www.npmjs.com/package/@eyeoverthink/sva-gate)
+[![MCP Registry](https://img.shields.io/badge/MCP_Registry-io.github.eyeoverthink%2Fsva--gate-blue)](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.eyeoverthink/sva-gate)
+[![Glama Score](https://glama.ai/mcp/servers/eyeoverthink/sva-gate/badges/score.svg)](https://glama.ai/mcp/servers/eyeoverthink/sva-gate)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 **Redact streaming API keys & PII, block prompt injections, and sign/verify AI agent tool calls with pinned Ed25519 receipts — in 0 dependencies.**
