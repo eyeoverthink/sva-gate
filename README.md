@@ -1,4 +1,4 @@
-# `@eyeoverthink/sva-gate` (`v2.2.2`)
+# `@eyeoverthink/sva-gate` (`v2.2.3`)
 
 [![CI: Node + MCP + Python](https://github.com/eyeoverthink/sva-gate/actions/workflows/ci.yml/badge.svg)](https://github.com/eyeoverthink/sva-gate/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/@eyeoverthink/sva-gate.svg)](https://www.npmjs.com/package/@eyeoverthink/sva-gate)

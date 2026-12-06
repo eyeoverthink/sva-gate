@@ -27,7 +27,7 @@ export const MCP_TOOLS = [
     name: 'sva_seal_text',
     title: 'Seal PII, Secrets, and Prompt-Injection Vectors (EMA/1)',
     description:
-      'Redact sensitive PII and credentials into deterministic typed placeholders and scan untrusted text or token chunks for zero-width Unicode stego-injection under EMA/1. Call this before passing untrusted user input, clinical/enterprise records, or split-token streaming output across an LLM or tool boundary; do not use for signing post-execution deliverables (use sva_mint_receipt) or gating final answers (use sva_check_opeg). Executes deterministically in memory with zero network or LLM calls and fails closed on digit-squeezed egress leaks or hidden control-character injection.',
+      'Redact PII (emails, SSNs, DOB, MRN, cards, bank accounts) and API credentials into deterministic typed placeholders while scanning for prompt injection and hidden Unicode characters. Call this before passing untrusted input or streaming output across an LLM or tool boundary; do not use for signing post-execution deliverables (use sva_mint_receipt) or gating final answers (use sva_check_opeg). Supply either text for a single string or chunks for streaming (chunks takes precedence if both are set); executes offline in memory and fails closed with verdict ALLOW, QUARANTINE (on injection), or BLOCK (on unsealed canary leaks).',
     annotations: {
       title: 'Seal PII & Scan Prompt Injection (EMA/1)',
       readOnlyHint: true,
@@ -85,7 +85,7 @@ export const MCP_TOOLS = [
     name: 'sva_mint_receipt',
     title: 'Mint Ed25519 Merkle Execution Receipt (SVA-ER/1)',
     description:
-      'Mint an Ed25519-signed, RFC 6962 Merkle-proven cryptographic execution receipt (SVA-ER/1) and matching OPEG/1 S4_COMMIT envelope over a sanitized computation result. Call this immediately after deterministic tool or code execution produces a verified deliverable; do not use to validate an existing receipt (use sva_verify_receipt) or to redact raw PII prior to execution (use sva_seal_text). Runs offline in memory with zero external network calls; local unsynced system clocks are stamped unattested by default.',
+      'Mint an Ed25519-signed, RFC 6962 Merkle-proven cryptographic execution receipt (SVA-ER/1) and matching OPEG/1 S4_COMMIT envelope over a sanitized result (rSan). Call this immediately after deterministic tool or code execution produces a verified deliverable; do not use to validate an existing receipt (use sva_verify_receipt) or to redact raw PII prior to execution (use sva_seal_text). Runs offline in memory and is non-idempotent when seedHex is omitted (each call generates a fresh ephemeral Ed25519 keypair and timestamp; pass a 64-hex seedHex for stable signer identity).',
     annotations: {
       title: 'Mint Signed SVA-ER/1 Execution Receipt',
       readOnlyHint: true,
@@ -127,7 +127,7 @@ export const MCP_TOOLS = [
     name: 'sva_verify_receipt',
     title: 'Verify SVA-ER/1 or AER-1 Cryptographic Receipt',
     description:
-      'Verify offline Ed25519 signature validity, RFC 6962 0x00/0x01 Merkle inclusion proofs, and deliverable digest binding for an SVA-ER/1 or AER-1 v0.4 (draft-zambo-aer1-26) receipt. Call this when auditing a standalone cryptographic receipt against a caller-pinned key; do not use to mint new receipts (use sva_mint_receipt) or to enforce OPEG/1 pre-answer grounding gates (use sva_check_opeg). Executes deterministically in memory with zero network calls and fails closed on 1-byte tampering, small-order Ed25519 keys, or unpinned signers.',
+      'Verify offline Ed25519 signature validity, RFC 6962 Merkle inclusion proofs, and deliverable digest binding for an SVA-ER/1 or AER-1 v0.4 receipt. Call this when auditing a standalone cryptographic receipt against caller-pinned keys; do not use to mint new receipts (use sva_mint_receipt) or enforce OPEG/1 pre-answer grounding gates (use sva_check_opeg). Runs offline in memory and fails closed on 1-byte tampering or small-order keys; pass expectedPublicKeys for pinned trust (omitting it holds intact receipts at integrity_only with ok: false unless allowUnpinned: true is set for demos).',
     annotations: {
       title: 'Verify SVA-ER/1 or AER-1 Receipt Offline',
       readOnlyHint: true,
@@ -171,7 +171,7 @@ export const MCP_TOOLS = [
     name: 'sva_check_opeg',
     title: 'Enforce OPEG/1 Fail-Closed Pre-Commit Execution Gate',
     description:
-      'Evaluate an OPEG/1 S0-S4 execution-grounding envelope fail-closed before committing a quantitative, security, or tool-backed agent answer. Call this as the pre-commit gate to block ungrounded DIRECT_INFERENCE claims, mutated R_san digests, or invalid receipts; for standalone receipt inspection without an OPEG/1 state envelope, use sva_verify_receipt, and for multi-agent prose review auditing, use sva_judge_audit. Runs deterministically in memory with zero external network or LLM calls.',
+      'Evaluate an OPEG/1 S0-S4 execution-grounding envelope fail-closed before committing a quantitative, security, or tool-backed agent answer. Call this as the pre-commit gate to block ungrounded DIRECT_INFERENCE claims, mutated R_san digests, or invalid receipts; use sva_verify_receipt for standalone receipts without an OPEG/1 envelope and sva_judge_audit for multi-agent prose review. Runs offline in memory and returns ok: false with gate "blocked" (or "integrity_only" when expectedPublicKeys is omitted without allowUnpinned: true) plus an exact reason string on any failure.',
     annotations: {
       title: 'Evaluate OPEG/1 Pre-Commit Gate',
       readOnlyHint: true,
@@ -209,7 +209,7 @@ export const MCP_TOOLS = [
     name: 'sva_judge_audit',
     title: 'Audit Multi-Agent Claims & Calibration (SVA-JEV/1)',
     description:
-      'Audit multi-model review panels and claim-trace briefs deterministically using Wilson 95% confidence-interval calibration, author self-vote exclusion, verbatim >=12-char quote verification, planted-fake traps, and zero-LLM invented-term scanning under SVA-JEV/1. Call this when verifying open-ended architectural plans, peer-model critiques, or evidence-backed summaries; do not use for cryptographic receipt verification (use sva_verify_receipt) or numeric execution gating (use sva_check_opeg). Executes with zero LLM calls and stamps verdicts as stability-signal-not-correctness.',
+      'Audit multi-model review panels and evidence-backed briefs deterministically using Wilson 95% CI calibration, author self-vote exclusion, verbatim >=12-char quote checks, planted-fake traps, and invented-term scanning under SVA-JEV/1. Call this when auditing architectural plans, peer critiques, or claim-trace summaries; do not use for cryptographic receipts (use sva_verify_receipt) or execution gating (use sva_check_opeg). Runs with zero LLM calls, stamps verdicts as stability-signal-not-correctness, and returns { ok: false, mode, reason } fail-closed without throwing on malformed envelopes, missing semantics, or failed quotes.',
     annotations: {
       title: 'Audit Epistemic Judge Envelope (SVA-JEV/1)',
       readOnlyHint: true,
@@ -243,7 +243,7 @@ export const MCP_TOOLS = [
     name: 'sva_crystallize_skill',
     title: 'Induce Zero-LLM Deterministic Parameter Binder (VSC/1)',
     description:
-      'Induce a deterministic, zero-LLM parameter extraction binder from solved task examples, validate it via leave-one-out cross-check, and optionally test binding against a novel task string under VSC/1. Call this when compiling repeated structured agent tasks into a fast, zero-token deterministic function; do not use on unstructured prose or post-execution receipt signing (use sva_mint_receipt). Runs purely in memory with zero model invocations and refuses unseen quantity/negation words and ambiguous rules.',
+      'Induce a deterministic, zero-LLM parameter extraction binder from solved task examples, validate it via leave-one-out cross-check, and optionally test binding against testTask under VSC/1. Call this when compiling repeated structured agent tasks into a zero-token extractor; do not use on unstructured prose or post-execution receipt signing (use sva_mint_receipt). Pass at least 2 solved examples (plus optional negatives, skill schema, and testTask); runs offline in memory and returns { ok: false, induced: false, error } or testResult.refused on unseen quantity/negation words or ambiguous rules.',
     annotations: {
       title: 'Crystallize Zero-LLM Skill Binder (VSC/1)',
       readOnlyHint: true,
