@@ -58,12 +58,12 @@ function readJsonArg(arg) {
 
 const [cmd, ...rest] = process.argv.slice(2);
 
-if (!cmd || cmd === '-h' || cmd === '--help') {
+if (cmd === '-h' || cmd === '--help' || (!cmd && process.stdin.isTTY)) {
   console.log(USAGE);
   process.exit(0);
 }
 
-if (cmd === 'mcp') {
+if (!cmd || cmd === 'mcp') {
   startStdioMcpServer();
 } else if (cmd === 'seal') {
   const text = rest.join(' ');
