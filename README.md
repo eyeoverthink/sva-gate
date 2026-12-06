@@ -1,5 +1,72 @@
 # `@eyeoverthink/sva-gate` (`v2.1.0`)
 
+[![CI: Node + MCP + Python](https://github.com/eyeoverthink/sva-gate/actions/workflows/ci.yml/badge.svg)](https://github.com/eyeoverthink/sva-gate/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/@eyeoverthink/sva-gate.svg)](https://www.npmjs.com/package/@eyeoverthink/sva-gate)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
+**Redact streaming API keys & PII, block prompt injections, and sign/verify AI agent tool calls with pinned Ed25519 receipts — in 0 dependencies.**
+
+```bash
+npm install @eyeoverthink/sva-gate
+```
+
+### 30-Second Quickstart: Catch Split-Token Secrets & Sign Agent Outputs
+
+```js
+import { StreamSealGuard, mintSvaEr1, evaluateSvaEr1 } from '@eyeoverthink/sva-gate';
+
+// 1. Catch secrets even when an LLM stream splits them across chunks ("sk-ant-" + "api03-...")
+const guard = new StreamSealGuard();
+const safeOut =
+  guard.push('Send token sk-ant-') +
+  guard.push('api03-secretkey1234567890abcdef to alice@example.com') +
+  guard.flush();
+// -> "Send token ⟦SECRET_1⟧ to ⟦EMAIL_1⟧" (0 raw secrets leaked)
+const restored = guard.session.unseal(safeOut, { strict: true });
+
+// 2. Sign & verify an agent deliverable against a caller-pinned Ed25519 public key
+const { receipt, deliverable, publicKeyHex } = mintSvaEr1({ rSan: { answer: 42 } });
+const verdict = evaluateSvaEr1({ receipt, deliverable, expectedPublicKeys: [publicKeyHex] });
+// -> { ok: true, outcome: 'verified', deliverable: 'verified', trust: 'pinned' }
+```
+
+### Drop-In Framework Recipes
+
+#### Streaming LLM Wrapper (OpenAI / Anthropic / Vercel AI SDK)
+```js
+import { StreamSealGuard } from '@eyeoverthink/sva-gate/membrane';
+
+export async function* guardTextStream(textChunks) {
+  const guard = new StreamSealGuard();
+  for await (const chunk of textChunks) {
+    const out = guard.push(chunk);
+    if (out) yield out;
+  }
+  const tail = guard.flush();
+  if (tail) yield tail;
+}
+```
+
+#### HTTP / Express / Hono Receipt-Verification Middleware
+```js
+import { evaluateSvaEr1 } from '@eyeoverthink/sva-gate/receipt';
+
+export function requirePinnedReceipt(trustedKeys) {
+  return (req, res, next) => {
+    const out = evaluateSvaEr1({
+      receipt: req.body?.receipt,
+      deliverable: req.body?.deliverable,
+      expectedPublicKeys: trustedKeys,
+    });
+    if (!out.ok) return res.status(403).json({ error: out.outcome, reason: out.reason });
+    req.verifiedReceipt = out;
+    next();
+  };
+}
+```
+
+---
+
 > **2.1.0 — privacy membrane and skill crystallizer fixes** (synced with `@eyeoverthink/privacy-membrane` 1.4.0 and
 > `@eyeoverthink/skill-crystallizer` 1.3.0). `StreamSealGuard` no longer leaks a JWT, PEM key, email, password or
 > titled name whose fragment arrives as its own chunk; `SealSession.unseal(text, { strict: true })` restores only the
@@ -15,11 +82,6 @@
 > are reported as `integrity_only`; their deliverable is now checked against the outputs. The Merkle tree is now real
 > RFC 6962 (raw digest bytes); receipts minted by 1.x still verify and report `merkleEncoding: 'legacy-hex-text'`.
 > `allowUnpinned: true` (CLI `--allow-unpinned`) restores the 1.x behaviour for demos and migration.
-
-[![CI: Node + MCP + Python](https://github.com/eyeoverthink/sva-gate/actions/workflows/ci.yml/badge.svg)](https://github.com/eyeoverthink/sva-gate/actions/workflows/ci.yml)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-
-**Zero-dependency 3-layer verification SDK, CLI, and stdio MCP server for AI agents.**
 
 Unifies the proven standards from [`eyeoverthink/sva-standard`](https://github.com/eyeoverthink/sva-standard) (`v1.7.0`, 106/106 tri-runtime conformance) and [`eyeoverthink/logic-chain-judge`](https://github.com/eyeoverthink/logic-chain-judge) (`v1.0.0`, 321 tests) into **one installable package** with **zero external runtime dependencies** (Node 22+ ESM with TypeScript `.d.ts` definitions + pure Python 3.10+ stdlib companion in `python/`).
 
