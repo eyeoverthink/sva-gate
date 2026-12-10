@@ -6,6 +6,8 @@
 [![Glama Score](https://glama.ai/mcp/servers/eyeoverthink/sva-gate/badges/score.svg)](https://glama.ai/mcp/servers/eyeoverthink/sva-gate)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
+[SVA Gate on MCPRush](https://mcprush.com/vaughn-scott/sva-gate-mcp) — marketplace listing and security scan.
+
 **Redact streaming API keys & PII, block prompt injections, and sign/verify AI agent tool calls with pinned Ed25519 receipts — in 0 dependencies.**
 
 ```bash
