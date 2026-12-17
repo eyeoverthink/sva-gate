@@ -21,6 +21,8 @@ jobs:
         run: npm test
       - name: Run CLI Self-Test
         run: npm run self-test
+      - name: Crystal Extractor benchmark smoke (correctness invariants only)
+        run: npm run bench:crystal -- --smoke
       - name: Verify Zero-Dep npm Pack
         run: npm pack --dry-run
 

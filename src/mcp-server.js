@@ -1,11 +1,12 @@
 // Zero-dependency stdio JSON-RPC 2.0 MCP Server for @eyeoverthink/sva-gate.
-// Exposes 6 deterministic verification tools spanning all 3 SVA layers:
+// Exposes 7 deterministic verification tools spanning all 3 SVA layers:
 //   1. sva_seal_text         (EMA/1 privacy membrane + StreamSealGuard + injection scan)
 //   2. sva_mint_receipt      (SVA-ER/1 Ed25519 + RFC 6962 Merkle receipt & OPEG/1 envelope)
 //   3. sva_verify_receipt    (SVA-ER/1 & AER-1 v0.4 verifier; AER-1 = individual Internet-Draft draft-zambo-aer1-26)
 //   4. sva_check_opeg        (OPEG/1 S4_COMMIT fail-closed execution gate)
 //   5. sva_judge_audit       (SVA-JEV/1 calibrated epistemic judge & planted-fake gate)
 //   6. sva_crystallize_skill (VSC/1 zero-LLM binder induction + leave-one-out check)
+//   7. sva_crystal_extract   (Crystal Extractor: seal -> crystallize -> OPEG -> receipt in one call, 0 LLM tokens)
 
 import readline from 'node:readline';
 import fs from 'node:fs';
@@ -13,6 +14,7 @@ import { mintSvaEr1, verifyAnyReceipt, evaluateOpeg1 } from './receipt.js';
 import { detect, SealSession, StreamSealGuard, scanInjection, auditSealedOutput } from './membrane.js';
 import { evaluateSvaJev1 } from './lib/judge-verify.js';
 import { induce, leaveOneOut, explainApply, novelWording } from './lib/binder-induction.js';
+import { CrystalExtractor } from './lib/crystal-extractor.js';
 
 // Read from package.json so serverInfo never drifts from the published version (it said 2.0.0 in 2.0.2).
 const PKG_VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -295,6 +297,87 @@ export const MCP_TOOLS = [
       },
     },
   },
+  {
+    name: 'sva_crystal_extract',
+    title: 'Crystal Extractor: Seal, Crystallize, OPEG-Gate and Receipt a Numeric Extraction (0 LLM tokens)',
+    description:
+      'Extract numeric fields (currency, percent, plain numbers with units) from a templated document in one fail-closed call that chains four steps: (1) seal PII and secrets with the EMA/1 membrane, so nothing raw reaches a crystal or a field; (2) crystallize, which induces a deterministic VSC/1 extraction crystal from >=2 solved { task, input } examples with leave-one-out verification, or reuses one (pass back crystal or crystalId) so repeat runs make no model call; (3) gate the fields against your policy with OPEG/1; (4) mint and verify an SVA-ER/1 receipt binding the sealed-input hash, crystal id and hash, OPEG verdict and output hash. Call this to turn many documents of one template into trusted structured fields; do not use it for names or free text (it extracts numbers only), for sealing alone (use sva_seal_text) or for auditing a receipt you already hold (use sva_verify_receipt). Runs offline in memory; a blocked extraction (BLOCK or QUARANTINE seal, novel wording, policy violation) returns ok: false, fields: null and a receipt that records why. The receipt is pinned to the server key unless you pass expectedPublicKeys or seedHex.',
+    annotations: {
+      title: 'Crystal Extractor (seal, crystallize, OPEG, receipt)',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['text'],
+      properties: {
+        text: { type: 'string', description: 'Raw untrusted document to extract from. It is sealed before anything else touches it.' },
+        examples: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['task', 'input'],
+            properties: {
+              task: { type: 'string', description: 'Example document text (sealed before induction).' },
+              input: { type: 'object', description: 'Verified numeric fields for that document, e.g. { price: 100, d1: 0.2 }.' },
+            },
+            description: 'Solved { task, input } example.',
+          },
+          description: 'At least 2 solved examples; used to induce a crystal when none is supplied. Identical examples are served from the in-process cache.',
+        },
+        negatives: {
+          type: 'array',
+          items: { type: 'object', properties: { task: { type: 'string', description: 'Near-miss document that must be refused.' } }, description: 'Refused near-miss { task }.' },
+          description: 'Optional near-miss documents the crystal must refuse.',
+        },
+        skill: { type: 'object', description: 'Optional { name, params: { properties } } schema; a field described as a decimal fraction is read as percent / 100.' },
+        crystal: { type: 'object', description: 'A crystal returned by an earlier call. Its id must match its content or it is rejected. Takes precedence over crystalId and examples.' },
+        crystalId: { type: 'string', description: 'Id of a crystal cached by this server process (from an earlier call).' },
+        policy: {
+          type: 'object',
+          description: 'Optional OPEG policy: { required?: string[], ranges?: { field: { min?, max? } }, integers?: string[], allowQuarantine?: boolean }.',
+        },
+        missionId: { type: 'string', description: 'Optional mission identifier stamped in the receipt.' },
+        agencyName: { type: 'string', description: 'Optional issuer display name.' },
+        clockStatus: { type: 'string', enum: ['attested', 'drift', 'unattested'], description: 'Explicit clock honesty state (default: unattested).' },
+        seedHex: { type: 'string', description: 'Optional 64-hex-char Ed25519 signing seed; the server process key is used when omitted.' },
+        expectedPublicKeys: {
+          type: 'array',
+          items: { type: 'string', description: 'Trusted 64-hex Ed25519 public key.' },
+          description: 'Keys the receipt must be signed by. Omit to pin to the key that just signed it (integrity only, not independent trust).',
+        },
+      },
+    },
+    outputSchema: {
+      type: 'object',
+      required: ['ok', 'status', 'fields', 'llmTokens', 'sealed', 'opeg', 'receipt', 'verification'],
+      properties: {
+        ok: { type: 'boolean', description: 'True only when sealing was clean, extraction succeeded, policy and OPEG/1 passed, and the receipt verified.' },
+        status: { type: 'string', enum: ['extracted', 'blocked'], description: 'Fail-closed outcome.' },
+        stage: { description: 'Where it stopped (seal, crystallize, extract, policy, receipt) or null when extracted.' },
+        reasons: { type: 'array', items: { type: 'string', description: 'Machine-readable reason code.' }, description: 'Why a blocked extraction was blocked.' },
+        fields: { description: 'Extracted numeric fields, or null when blocked.' },
+        llmTokens: { type: 'number', description: 'LLM tokens used by this call (always 0).' },
+        sealed: { type: 'object', description: 'Seal step result: verdict, redactions, audit, injection scan, sealedText and its sha256 (raw input is never returned).' },
+        crystal: { description: 'The crystal used (pass back as crystal, or its crystalId, to reuse it with no induction) or null.' },
+        crystalId: { description: 'Crystal id or null.' },
+        crystalSource: { description: 'induced, cache, provided or null.' },
+        reused: { type: 'boolean', description: 'True when no induction ran for this call.' },
+        induction: { type: 'object', description: 'Whether induction ran, its leave-one-out result and error.' },
+        opeg: { type: 'object', description: 'OPEG/1 gate decision (pass or blocked), reason and policy violations.' },
+        receipt: { type: 'object', description: 'Signed SVA-ER/1 receipt over the extraction R_san.' },
+        deliverable: { type: 'string', description: 'Canonical R_san JSON committed by the receipt.' },
+        opegEnvelope: { type: 'object', description: 'OPEG/1 S4_COMMIT envelope (marked BLOCKED when the extraction was blocked).' },
+        publicKeyHex: { type: 'string', description: '64-hex Ed25519 public key that signed the receipt.' },
+        fxId: { type: 'string', description: 'Short key fingerprint.' },
+        verification: { type: 'object', description: 'Receipt verification plus bindings to sealed input, crystal and output; pinnedTo says which key it was pinned to.' },
+        timings: { type: 'object', description: 'Per-stage wall time in milliseconds.' },
+      },
+    },
+  },
 ];
 
 export const SVA_GATE_TOOLS = MCP_TOOLS;
@@ -306,6 +389,8 @@ export function formatMcpToolResult(resultPayload, isError = false) {
     content: [{ type: 'text', text: JSON.stringify(resultPayload, null, 2) }],
   };
 }
+
+let crystalExtractor = null;
 
 function runTool(name, args = {}) {
   switch (name) {
@@ -401,6 +486,24 @@ function runTool(name, args = {}) {
         };
       }
       return out;
+    }
+    case 'sva_crystal_extract': {
+      if (typeof args.text !== 'string') throw new Error('sva_crystal_extract requires text (string)');
+      // One extractor per server process: it caches crystals and holds the process signing key.
+      crystalExtractor ??= new CrystalExtractor({ agencyName: 'sva-gate' });
+      return crystalExtractor.extract(args.text, {
+        examples: args.examples,
+        negatives: args.negatives,
+        skill: args.skill,
+        crystal: args.crystal && typeof args.crystal === 'object' ? args.crystal : undefined,
+        crystalId: args.crystalId,
+        policy: args.policy,
+        missionId: args.missionId,
+        agencyName: args.agencyName,
+        clockStatus: args.clockStatus,
+        seedHex: args.seedHex || undefined,
+        expectedPublicKeys: args.expectedPublicKeys,
+      });
     }
     default:
       throw new Error(`Unknown tool: ${name}`);

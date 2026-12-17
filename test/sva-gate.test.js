@@ -159,7 +159,7 @@ test('CLI: sva-gate self-test passes all 3 layers cleanly', () => {
   assert.equal(out.layers.skillCrystallizer.taxTrapRejected, true);
 });
 
-test('Live stdio JSON-RPC 2.0 MCP Server: initialize, tools/list, and all 6 tools end-to-end', async () => {
+test('Live stdio JSON-RPC 2.0 MCP Server: initialize, tools/list (7 tools), and the 6 core tools end-to-end', async () => {
   const child = spawn(process.execPath, [BIN, 'mcp'], { stdio: ['pipe', 'pipe', 'pipe'] });
   const rl = readline.createInterface({ input: child.stdout });
   const pending = new Map();
@@ -181,7 +181,7 @@ test('Live stdio JSON-RPC 2.0 MCP Server: initialize, tools/list, and all 6 tool
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
 
     const listed = await call(2, 'tools/list', {});
-    assert.equal(listed.result.tools.length, 6);
+    assert.equal(listed.result.tools.length, 7);
 
     // 1. sva_seal_text (streaming mode)
     const seal = await call(3, 'tools/call', {

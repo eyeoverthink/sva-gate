@@ -16,18 +16,21 @@ import {
   applySpec,
   novelWording,
   startStdioMcpServer,
+  crystalExtract,
   JEV_SEMANTICS,
 } from '../src/index.js';
 
 const USAGE = `sva-gate v1.0.0 — Zero-dependency 3-layer AI verification CLI & MCP server
 
 Commands:
-  sva-gate mcp                                     Start stdio JSON-RPC 2.0 MCP server (6 tools)
+  sva-gate mcp                                     Start stdio JSON-RPC 2.0 MCP server (7 tools)
   sva-gate seal <text>                             Seal PII/secrets & scan for prompt injection
   sva-gate stream-demo                             Demonstrate StreamSealGuard cross-token sealing
   sva-gate mint <json-file | inline-json>          Mint SVA-ER/1 receipt + OPEG/1 S4_COMMIT envelope
   sva-gate verify <receipt.json> [deliverable] --key <hex>   Verify SVA-ER/1 or AER-1 v0.4 receipt offline
   sva-gate gate <opeg-envelope.json> --key <hex>             Evaluate OPEG/1 S4_COMMIT gate fail-closed
+  sva-gate extract <request.json | inline-json> [--key <hex>] Crystal Extractor: seal -> crystallize -> OPEG -> receipt
+                                                             request: { text, examples | crystal, skill?, policy? }; exit 1 when blocked
 
   --key <hex>        Ed25519 public key allowed to have signed (repeatable). Without it an intact
                      receipt is reported as integrity_only and the exit code is 1.
@@ -94,6 +97,12 @@ if (!cmd || cmd === 'mcp') {
   const { args: pos, trust } = trustFlags(rest);
   const env = readJsonArg(pos[0]);
   const res = evaluateOpeg1(env, trust);
+  console.log(JSON.stringify(res, null, 2));
+  process.exit(res.ok ? 0 : 1);
+} else if (cmd === 'extract') {
+  const { args: pos, trust } = trustFlags(rest);
+  const req = readJsonArg(pos[0]);
+  const res = crystalExtract({ ...req, expectedPublicKeys: trust.expectedPublicKeys ?? undefined });
   console.log(JSON.stringify(res, null, 2));
   process.exit(res.ok ? 0 : 1);
 } else if (cmd === 'judge') {

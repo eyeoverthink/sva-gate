@@ -50,4 +50,17 @@ export {
   novelWording,
 } from './lib/binder-induction.js';
 
+export {
+  CRYSTAL_SPEC,
+  EXTRACT_SPEC,
+  CrystalExtractor,
+  crystalExtract,
+  sealForExtraction,
+  induceCrystal,
+  applyCrystal,
+  verifyCrystal,
+  evaluateExtractionPolicy,
+  verifyCrystalExtraction,
+} from './lib/crystal-extractor.js';
+
 export { createMcpHandler, MCP_TOOLS, startStdioMcpServer } from './mcp-server.js';

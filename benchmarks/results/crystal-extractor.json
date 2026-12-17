@@ -1,0 +1,104 @@
+{
+  "meta": {
+    "node": "v24.24.0",
+    "platform": "linux x64",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "cores": 8,
+    "memGB": 16,
+    "seed": 20261217,
+    "docs": 2000,
+    "coldPerFamily": 50,
+    "warmup": 300,
+    "families": 4,
+    "date": "2026-12-17T19:33:54.005Z"
+  },
+  "cold": {
+    "n": 200,
+    "avgMs": 2.7534714800000017,
+    "p50Ms": 2.6722560000000612,
+    "p95Ms": 3.3367060000000492,
+    "maxMs": 4.2677589999999554,
+    "inductionAndExtractStageAvgMs": 0.9466144999999999,
+    "failures": 0
+  },
+  "warm": {
+    "n": 1996,
+    "avgMs": 1.7158962985971968,
+    "p50Ms": 1.6845119999998133,
+    "p95Ms": 1.9684320000001208,
+    "maxMs": 6.359124999999949,
+    "includesBlocked": true
+  },
+  "stages": {
+    "sealMs": 0.049542857142857125,
+    "crystalMs": 0.06555688405797101,
+    "opegMs": 0.020791149068323016,
+    "receiptMs": 0.9135056418219466,
+    "verifyMs": 0.68154596273292,
+    "totalMs": 1.734240217391305
+  },
+  "throughput": {
+    "docs": 2000,
+    "wallMs": 3440.234795,
+    "docsPerSec": 581.3556687778341
+  },
+  "reuse": {
+    "extractions": 2000,
+    "hits": 1932,
+    "misses": 4,
+    "hitRatePct": 99.79338842975207,
+    "inductions": 4,
+    "coldInStreamAvgMs": 2.819938250000064
+  },
+  "tokens": {
+    "llmTokensReported": 0,
+    "networkCalls": 0
+  },
+  "accuracy": {
+    "onTemplate": {
+      "n": 1853,
+      "ok": 1853
+    },
+    "offTemplate": {
+      "n": 83,
+      "ok": 83
+    },
+    "injection": {
+      "n": 64,
+      "ok": 64
+    },
+    "rawSecretLeaksInOutput": 0,
+    "rawStringsChecked": 3075,
+    "unexpected": [],
+    "unexpectedCount": 0
+  },
+  "bare": {
+    "applyCrystalOnly": {
+      "n": 1853,
+      "avgMs": 0.035703569886682794,
+      "p50Ms": 0.033840000000054715,
+      "p95Ms": 0.0441209999999046,
+      "maxMs": 1.0428529999999228
+    },
+    "sealOnly": {
+      "n": 1853,
+      "avgMs": 0.02210053804639984,
+      "p50Ms": 0.021794999999656284,
+      "p95Ms": 0.03269000000000233,
+      "maxMs": 0.13450100000045495
+    }
+  },
+  "overhead": {
+    "warmStageAvgMs": {
+      "sealMs": 0.049542857142857125,
+      "crystalMs": 0.06555688405797101,
+      "opegMs": 0.020791149068323016,
+      "receiptMs": 0.9135056418219466,
+      "verifyMs": 0.68154596273292,
+      "totalMs": 1.734240217391305
+    },
+    "safetyStepsAvgMs": 1.6653856107660467,
+    "safetyStepsShareOfWarmTotalPct": 96.21264806577898,
+    "warmPipelineVsBareExtractX": 48.059516290476466
+  }
+}
