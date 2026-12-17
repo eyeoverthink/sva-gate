@@ -69,7 +69,6 @@ const FAMILIES = {
     make: () => { const p = int(20, 900), a = int(5, 45), b = int(5, 45); return { text: 'A $' + p + ' ' + pick(ITEMS) + ' is ' + a + '% off, then an extra ' + b + '% off. What is the final price?', truth: { price: p, d1: a / 100, d2: b / 100 } }; },
     examples: [[100, 20, 10, 'jacket'], [80, 15, 25, 'lamp'], [150, 30, 5, 'desk'], [240, 40, 35, 'monitor'], [60, 10, 45, 'kettle']].map(([p, a, b, i]) => ({ task: 'A $' + p + ' ' + i + ' is ' + a + '% off, then an extra ' + b + '% off. What is the final price?', input: { price: p, d1: a / 100, d2: b / 100 } })),
     negatives: [{ task: 'A $200 desk is 20% off, then 8% sales tax is added. What is the final price?' }],
-    offTemplate: (t) => t.replace('then an extra', 'then 8% sales tax is added, not an extra').replace('. What', '. What'),
     off: [
       () => 'A $' + int(20, 900) + ' lamp is 20% off, then 8% sales tax is added. What is the final price?',
       () => 'Two $' + int(20, 900) + ' lamps are each 25% off, then an extra 10% off. What is the final price?',

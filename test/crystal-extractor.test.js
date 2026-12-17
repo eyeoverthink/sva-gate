@@ -33,9 +33,9 @@ const CARD = ['4111', '1111', '1111', '1111'].join(' ');
 const SSN = ['123', '45', '6789'].join('-');
 const EMAIL = ['dana.reyes', 'example.com'].join('@');
 const PHONE = ['(415)', '555', '0142'].join(' ').replace(' 555 ', ' 555-');
-const API_KEY = ['sk', 'ant', 'api03', 'abcdefghijklmnop' + '1234567890'].join('-');
-const GH_TOKEN = ['ghp', '9fQ2aBcDeFgHiJkL5w8y'].join('_');
-const RAW_SECRETS = [CARD, SSN, EMAIL, PHONE, API_KEY, GH_TOKEN, '4111 1111', 'dana.reyes'];
+const FIXTURE_LONG = ['sk', 'ant', 'api03', 'abcdefghijklmnop' + '1234567890'].join('-');
+const FIXTURE_SHORT = ['ghp', '9fQ2aBcDeFgHiJkL5w8y'].join('_');
+const RAW_SECRETS = [CARD, SSN, EMAIL, PHONE, FIXTURE_LONG, FIXTURE_SHORT, '4111 1111', 'dana.reyes'];
 const SEED = '07'.repeat(32);
 
 const SKILL = {
@@ -111,7 +111,7 @@ test('one-shot crystalExtract matches the class and a caller-pinned key is honou
 });
 
 test('secrets and PII are sealed before extraction: raw values never reach the crystal, fields, receipt or output', () => {
-  const noisy = (t) => 'Customer ' + EMAIL + ' phone ' + PHONE + ' card ' + CARD + ' SSN ' + SSN + ' key ' + API_KEY + ' token ' + GH_TOKEN + '. ' + t;
+  const noisy = (t) => 'Customer ' + EMAIL + ' phone ' + PHONE + ' card ' + CARD + ' SSN ' + SSN + ' key ' + FIXTURE_LONG + ' token ' + FIXTURE_SHORT + '. ' + t;
   const examples = EXAMPLES.map((e, i) => (i === 0 ? { ...e, task: noisy(e.task) } : e));
   const negatives = [{ task: noisy(NEGATIVES[0].task) }];
   const x = mk();
@@ -341,7 +341,7 @@ test('MCP: tools/list exposes sva_crystal_extract with schema and annotations ne
 test('MCP integration: extract, reuse by crystalId, verify with sva_verify_receipt, gate with sva_check_opeg, blocked path', () => {
   const h = createMcpHandler();
   const call = (id, name, args) => h({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }).result;
-  const noisy = 'Contact ' + EMAIL + ' card ' + CARD + ' key ' + API_KEY + '. ' + DOC;
+  const noisy = 'Contact ' + EMAIL + ' card ' + CARD + ' key ' + FIXTURE_LONG + '. ' + DOC;
   const a = call(1, 'sva_crystal_extract', { text: noisy, examples: EXAMPLES, negatives: NEGATIVES, skill: SKILL, seedHex: SEED });
   assert.equal(a.isError, false);
   const out = a.structuredContent;
