@@ -140,3 +140,5 @@ export function modifierWords(task: string): string[];
 export const MCP_TOOLS: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>;
 export function createMcpHandler(): (req: Record<string, unknown>) => Record<string, unknown> | null;
 export function startStdioMcpServer(): void;
+
+export * from './lib/crystal-extractor.js';

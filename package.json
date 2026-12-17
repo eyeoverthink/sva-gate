@@ -3,7 +3,7 @@
   "version": "2.2.4",
   "mcpName": "io.github.eyeoverthink/sva-gate",
   "type": "module",
-  "description": "Zero-dependency 3-layer verification SDK, CLI, and stdio MCP server for AI agents: SVA-ER/1 & AER-1 (draft-zambo-aer1) receipts, OPEG/1 execution gates, StreamSealGuard split-token privacy membrane, SVA-JEV/1 rule-based judge checks, and zero-LLM skill crystallization.",
+  "description": "Zero-dependency 3-layer verification SDK, CLI, and stdio MCP server for AI agents: SVA-ER/1 & AER-1 (draft-zambo-aer1) receipts, OPEG/1 execution gates, StreamSealGuard split-token privacy membrane, SVA-JEV/1 rule-based judge checks, zero-LLM skill crystallization, and a one-call Crystal Extractor (seal → crystallize → OPEG → receipt).",
   "license": "Apache-2.0",
   "main": "./src/index.js",
   "types": "./src/index.d.ts",
@@ -28,6 +28,10 @@
       "types": "./src/lib/binder-induction.d.ts",
       "import": "./src/lib/binder-induction.js"
     },
+    "./crystal": {
+      "types": "./src/lib/crystal-extractor.d.ts",
+      "import": "./src/lib/crystal-extractor.js"
+    },
     "./mcp": {
       "types": "./src/mcp-server.d.ts",
       "import": "./src/mcp-server.js"
@@ -40,6 +44,7 @@
     "bin/",
     "src/",
     "test/",
+    "benchmarks/",
     "README.md",
     "LICENSE"
   ],
@@ -56,7 +61,8 @@
     "merkle",
     "privacy-membrane",
     "llm-judge",
-    "zero-dependency"
+    "zero-dependency",
+    "crystal-extractor"
   ],
   "repository": {
     "type": "git",
@@ -70,7 +76,8 @@
     "build": "node -e \"console.log('sva-gate zero-build ESM ready')\"",
     "test": "node --test \"test/*.test.js\"",
     "mcp": "node ./bin/sva-gate.js mcp",
-    "self-test": "node ./bin/sva-gate.js self-test"
+    "self-test": "node ./bin/sva-gate.js self-test",
+    "bench:crystal": "node benchmarks/crystal-extractor.mjs"
   },
   "publishConfig": {
     "access": "public"
